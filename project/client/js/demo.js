@@ -203,88 +203,91 @@
     root.prepend(box);
   }
 
+  async function renderInitialDemo(root, seq, step) {
+    root.appendChild(el("p", { class: "container demo-wait", text: tr("Loading…", "Chargement…") }));
+    try {
+      await start(step);
+    } catch (err) {
+      if (seq !== renderSeq) return;
+      root.innerHTML = "";
+      root.appendChild(el("div", { class: "container demo-error" }, el("div", { class: "alert alert-error", role: "alert", text: err.message })));
+      return;
+    }
+    if (seq === renderSeq) app.renderRoute();
+  }
+
+  function resolveDemoStep(step, ob) {
+    if (step === "onboarding" && ob.done) return "matches";
+    if ((step === "matches" || step === "school") && !ob.done && ob.suggestions) return "onboarding";
+    return step;
+  }
+
+  async function renderMatchesOrSchoolStep(page, seq, step, ob) {
+    if (!ob.done || !ob.suggestions) {
+      page.appendChild(el("p", { class: "container demo-wait", text: tr("Finding the matches…", "Recherche des résultats…") }));
+      try {
+        await ensureMatches();
+      } catch (err) {
+        if (seq !== renderSeq) return;
+        page.innerHTML = "";
+        page.appendChild(el("div", { class: "container demo-error" }, el("div", { class: "alert alert-error", role: "alert", text: err.message })));
+        return;
+      }
+      if (seq !== renderSeq) return;
+      page.innerHTML = "";
+    }
+    app.renderOnboarding(page);
+    const first = (state.onboarding.suggestions || [])[0];
+    if (step === "school" && first) app.openUniversityModal(first.id).catch((err) => { console.error(err); });
+  }
+
+  function renderTutorDemoStep(page) {
+    app.renderTutor(page);
+    const lang = isFr() ? "fr" : "en";
+    const prompt = page.querySelector("#tutor-prompt");
+    const career = page.querySelector("#tutor-career");
+    if (prompt && !prompt.value) prompt.value = TUTOR_PROMPT[lang];
+    if (career && !career.value) career.value = TUTOR_CAREER[lang];
+  }
+
+  function renderSponsorDemoStep(page) {
+    page.appendChild(
+      el("section", { class: "page-section container" }, [
+        el("div", { class: "kicker", style: "margin-bottom:14px;", text: tr("School space", "Espace école") }),
+        window.UniSupSponsor
+          ? window.UniSupSponsor.schoolPanel({ preview: true })
+          : el("p", { text: tr("Not available.", "Indisponible.") }),
+      ])
+    );
+  }
+
   // ---- rendering ----
   async function render(root) {
     const seq = ++renderSeq;
-    let step = urlStep();
-    const page = el("div", { class: "demo-page" });
-
+    const rawStep = urlStep();
     if (!state.demo) {
-      root.appendChild(el("p", { class: "container demo-wait", text: tr("Loading…", "Chargement…") }));
-      try {
-        await start(step);
-      } catch (err) {
-        if (seq !== renderSeq) return;
-        root.innerHTML = "";
-        root.appendChild(el("div", { class: "container demo-error" }, el("div", { class: "alert alert-error", role: "alert", text: err.message })));
-        return;
-      }
-      // Render again from the top so the header picks up the signed-in demo student
-      if (seq === renderSeq) app.renderRoute();
+      await renderInitialDemo(root, seq, rawStep);
       return;
     }
 
-    const ob = state.onboarding;
-    // Finishing the questions (the page's own button) moves on to the matches
-    if (step === "onboarding" && ob.done) step = "matches";
-    // "Edit answers" on the matches page reopens the questions
-    if ((step === "matches" || step === "school") && !ob.done && ob.suggestions) step = "onboarding";
+    const step = resolveDemoStep(rawStep, state.onboarding);
     if (step === "explore" && !new URLSearchParams(window.location.search).has("city")) {
       window.history.replaceState({}, "", stepUrl("explore"));
     }
     setStep(step, { replace: true });
 
+    const page = el("div", { class: "demo-page" });
     root.appendChild(page);
 
     if (step === "matches" || step === "school") {
-      if (!ob.done || !ob.suggestions) {
-        page.appendChild(el("p", { class: "container demo-wait", text: tr("Finding the matches…", "Recherche des résultats…") }));
-        try {
-          await ensureMatches();
-        } catch (err) {
-          if (seq !== renderSeq) return;
-          page.innerHTML = "";
-          page.appendChild(el("div", { class: "container demo-error" }, el("div", { class: "alert alert-error", role: "alert", text: err.message })));
-          return;
-        }
-        if (seq !== renderSeq) return;
-        page.innerHTML = "";
-      }
-      app.renderOnboarding(page);
-      const first = (state.onboarding.suggestions || [])[0];
-      if (step === "school" && first) app.openUniversityModal(first.id);
+      await renderMatchesOrSchoolStep(page, seq, step, state.onboarding);
       return;
     }
-    if (step === "explore") {
-      app.renderExplore(page);
-      return;
-    }
-    if (step === "tutor") {
-      app.renderTutor(page);
-      const lang = isFr() ? "fr" : "en";
-      const prompt = page.querySelector("#tutor-prompt");
-      const career = page.querySelector("#tutor-career");
-      if (prompt && !prompt.value) prompt.value = TUTOR_PROMPT[lang];
-      if (career && !career.value) career.value = TUTOR_CAREER[lang];
-      return;
-    }
-    if (step === "account") {
-      app.renderAccount(page);
-      return;
-    }
-    if (step === "sponsor") {
-      // What a school sees: the paid placement offer, in preview mode (nothing is bought or sent)
-      page.appendChild(
-        el("section", { class: "page-section container" }, [
-          el("div", { class: "kicker", style: "margin-bottom:14px;", text: tr("School space", "Espace école") }),
-          window.UniSupSponsor
-            ? window.UniSupSponsor.schoolPanel({ preview: true })
-            : el("p", { text: tr("Not available.", "Indisponible.") }),
-        ])
-      );
-      return;
-    }
-    app.renderOnboarding(page);
+    if (step === "explore") app.renderExplore(page);
+    else if (step === "tutor") renderTutorDemoStep(page);
+    else if (step === "account") app.renderAccount(page);
+    else if (step === "sponsor") renderSponsorDemoStep(page);
+    else app.renderOnboarding(page);
   }
 
   // Links inside the demo to pages it covers become demo steps; anything else leaves the demo

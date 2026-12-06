@@ -93,7 +93,7 @@ function resultRow(school, showMatch) {
   );
 }
 
-async function searchSchools(filters, groupCodes) {
+function buildSearchPayload(filters, groupCodes) {
   const payload = {
     query: filters.q,
     country_code: filters.country || null,
@@ -104,18 +104,26 @@ async function searchSchools(filters, groupCodes) {
     limit: 200,
   };
   if (groupCodes.size || !store.user) payload.preferences = preferencesForGroups(groupCodes);
+  return payload;
+}
+
+async function fallbackSearchUniversities(filters) {
+  const params = new URLSearchParams();
+  if (filters.q) params.set("q", filters.q);
+  if (filters.country) params.set("country_code", filters.country);
+  if (filters.category) params.set("category_id", filters.category);
+  if (filters.status) params.set("is_public", String(filters.status === "public"));
+  const data = await api.get(`/api/universities?${params}`);
+  return { schools: data.universities || [], ranked: false };
+}
+
+async function searchSchools(filters, groupCodes) {
   try {
-    const data = await api.post("/api/search", payload);
+    const data = await api.post("/api/search", buildSearchPayload(filters, groupCodes));
     return { schools: data.results || [], ranked: true };
   } catch (err) {
     if (err.status !== 503) throw err;
-    const params = new URLSearchParams();
-    if (filters.q) params.set("q", filters.q);
-    if (filters.country) params.set("country_code", filters.country);
-    if (filters.category) params.set("category_id", filters.category);
-    if (filters.status) params.set("is_public", String(filters.status === "public"));
-    const data = await api.get(`/api/universities?${params}`);
-    return { schools: data.universities || [], ranked: false };
+    return fallbackSearchUniversities(filters);
   }
 }
 

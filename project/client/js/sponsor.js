@@ -123,20 +123,129 @@
 
   // { preview: true } (used by /dev/demo): same panel, but nothing is sent to the server and the
   // purchase only lives in the page.
+  function statBlock(label, value) {
+    return el("div", { class: "sponsor-stat" }, [
+      el("dt", { text: label }),
+      el("dd", { class: "tabular", text: value }),
+    ]);
+  }
+
+  function perksList() {
+    return el("ul", { class: "sponsor-perks" }, [
+      tr("Up to 2 “Sponsored” slots above students' matches and the Explore list", "Jusqu'à 2 emplacements «\u00a0Sponsorisé\u00a0» au-dessus des résultats des élèves et de l'explorateur"),
+      tr("Only shown to students whose search you fit (country, distance, field, budget)", "Affiché seulement aux élèves dont vous correspondez à la recherche (pays, distance, domaine, budget)"),
+      tr("Also below the AI tutor's answers", "Aussi sous les réponses du tuteur IA"),
+      tr("Display and click statistics", "Statistiques d'affichages et de clics"),
+    ].map((text) => el("li", { text })));
+  }
+
+  function panelHeader(d) {
+    return el("div", { class: "sponsor-panel-head" }, [
+      el("div", {}, [
+        el("h2", { class: "sponsor-panel-title" }, [star(), el("span", { text: tr("Featured placement", "Mise en avant") })]),
+        el("p", {
+          class: "sponsor-panel-sub",
+          text: tr(
+            "Appear in “Sponsored” slots when your school fits what a student is looking for. The normal ranking never changes.",
+            "Apparaissez dans les emplacements «\u00a0Sponsorisé\u00a0» quand votre établissement correspond à ce que cherche un élève. Le classement normal ne change jamais."
+          ),
+        }),
+      ]),
+      d && d.active ? el("span", { class: "sponsor-state is-on", text: tr("Active", "Active") }) : null,
+    ].filter(Boolean));
+  }
+
+  function panelStats(d) {
+    const ctr = d.stats.impressions
+      ? `${((d.stats.clicks / d.stats.impressions) * 100).toFixed(1).replace(".", api.getLang() === "fr" ? "," : ".")} %`
+      : "—";
+    const statusText = d.active
+      ? tr(`Until ${fmtDate(d.active.until)}`, `Jusqu'au ${fmtDate(d.active.until)}`)
+      : tr("Not featured", "Non mise en avant");
+    return el("dl", { class: "sponsor-stats" }, [
+      statBlock(tr(`Displays · ${d.stats.days} d`, `Affichages · ${d.stats.days} j`), d.stats.impressions.toLocaleString(api.getLang())),
+      statBlock(tr("Clicks", "Clics"), d.stats.clicks.toLocaleString(api.getLang())),
+      statBlock(tr("Click rate", "Taux de clic"), ctr),
+      statBlock(tr("Status", "Statut"), statusText),
+    ]);
+  }
+
+  function checkoutView(d, view, opts, onConfirm, onBack) {
+    const plan = d.plans.find((p) => p.code === view.picked);
+    const startsText = d.active
+      ? tr(`After the current one (${fmtDate(d.active.until)})`, `Après l'actuelle (${fmtDate(d.active.until)})`)
+      : tr("Now", "Maintenant");
+    const payLabel = opts.preview
+      ? tr(`Pay ${money(plan.price_eur)}`, `Payer ${money(plan.price_eur)}`)
+      : tr(`Pay ${money(plan.price_eur)} (simulated)`, `Payer ${money(plan.price_eur)} (simulé)`);
+    return el("div", { class: "sponsor-checkout" }, [
+      el("h3", { text: tr("Summary", "Récapitulatif") }),
+      el("ul", { class: "key-value-list" }, [
+        el("li", {}, [el("span", { text: tr("Placement", "Mise en avant") }), el("strong", { text: `${d.university.name} · ${PLAN_NAMES[plan.code]()}` })]),
+        el("li", {}, [el("span", { text: tr("Starts", "Début") }), el("strong", { text: startsText })]),
+        el("li", {}, [el("span", { text: tr("Price (excl. VAT)", "Prix HT") }), el("strong", { class: "tabular", text: money(plan.price_eur) })]),
+      ]),
+      opts.preview
+        ? null
+        : el("p", {
+            class: "sponsor-simulated",
+            text: tr(
+              "Demo checkout: no card is asked for and nothing is charged.",
+              "Paiement simulé pour la démo : aucune carte n'est demandée et rien n'est débité."
+            ),
+          }),
+      el("div", { class: "sponsor-actions" }, [
+        el("button", { type: "button", class: "btn btn-primary", disabled: view.busy, text: payLabel, onClick: () => onConfirm(plan.code) }),
+        el("button", { type: "button", class: "btn btn-ghost", text: tr("Back", "Retour"), onClick: onBack }),
+      ]),
+    ].filter(Boolean));
+  }
+
+  function plansGrid(d, onPick) {
+    return el("div", { class: "sponsor-plans" }, d.plans.map((p) =>
+      el("div", { class: "sponsor-plan" }, [
+        el("p", { class: "sponsor-plan-name", text: PLAN_NAMES[p.code] ? PLAN_NAMES[p.code]() : p.code }),
+        el("p", { class: "sponsor-plan-price" }, [
+          el("strong", { class: "tabular", text: money(p.price_eur) }),
+          el("span", { text: tr(" excl. VAT", " HT") }),
+        ]),
+        el("button", {
+          type: "button",
+          class: "btn btn-secondary",
+          text: d.active ? tr("Extend", "Prolonger") : tr("Choose", "Choisir"),
+          onClick: () => onPick(p.code),
+        }),
+      ])
+    ));
+  }
+
+  function previewData(active) {
+    return {
+      university: { id: 0, name: tr("Your school", "Votre établissement") },
+      plans: PREVIEW_PLANS,
+      active,
+      stats: { days: 30, impressions: 0, clicks: 0 },
+      history: [],
+      payment_simulated: true,
+    };
+  }
+
+  function previewPost(view, path, body) {
+    let active = null;
+    if (path.endsWith("/sponsorship")) {
+      const plan = PREVIEW_PLANS.find((p) => p.code === body.plan);
+      const from = view.data.active ? new Date(view.data.active.until.replace(" ", "T") + "Z") : new Date();
+      const until = new Date(from.getTime() + plan.days * 864e5).toISOString().slice(0, 19).replace("T", " ");
+      const since = view.data.active ? view.data.active.since : new Date().toISOString().slice(0, 19).replace("T", " ");
+      active = { since, until };
+    }
+    view.data = previewData(active);
+    view.picked = null;
+  }
+
   function schoolPanel(opts = {}) {
     const panel = el("section", { class: "panel sponsor-panel", "aria-live": "polite" });
     const view = { data: null, picked: null, busy: false, error: "" };
-
-    function previewData(active) {
-      return {
-        university: { id: 0, name: tr("Your school", "Votre établissement") },
-        plans: PREVIEW_PLANS,
-        active,
-        stats: { days: 30, impressions: 0, clicks: 0 },
-        history: [],
-        payment_simulated: true,
-      };
-    }
 
     async function load() {
       if (opts.preview) {
@@ -155,15 +264,7 @@
 
     async function post(path, body) {
       if (opts.preview) {
-        let active = null;
-        if (path.endsWith("/sponsorship")) {
-          const plan = PREVIEW_PLANS.find((p) => p.code === body.plan);
-          const from = view.data.active ? new Date(view.data.active.until.replace(" ", "T") + "Z") : new Date();
-          const until = new Date(from.getTime() + plan.days * 864e5).toISOString().slice(0, 19).replace("T", " ");
-          active = { since: view.data.active ? view.data.active.since : new Date().toISOString().slice(0, 19).replace("T", " "), until };
-        }
-        view.data = previewData(active);
-        view.picked = null;
+        previewPost(view, path, body);
         render();
         return;
       }
@@ -180,111 +281,27 @@
       render();
     }
 
-    function stat(label, value) {
-      return el("div", { class: "sponsor-stat" }, [
-        el("dt", { text: label }),
-        el("dd", { class: "tabular", text: value }),
-      ]);
-    }
-
-    function perks() {
-      return el("ul", { class: "sponsor-perks" }, [
-        tr("Up to 2 “Sponsored” slots above students' matches and the Explore list", "Jusqu'à 2 emplacements «\u00a0Sponsorisé\u00a0» au-dessus des résultats des élèves et de l'explorateur"),
-        tr("Only shown to students whose search you fit (country, distance, field, budget)", "Affiché seulement aux élèves dont vous correspondez à la recherche (pays, distance, domaine, budget)"),
-        tr("Also below the AI tutor's answers", "Aussi sous les réponses du tuteur IA"),
-        tr("Display and click statistics", "Statistiques d'affichages et de clics"),
-      ].map((text) => el("li", { text })));
-    }
-
     function render() {
       panel.innerHTML = "";
       const d = view.data;
-      panel.appendChild(
-        el("div", { class: "sponsor-panel-head" }, [
-          el("div", {}, [
-            el("h2", { class: "sponsor-panel-title" }, [star(), el("span", { text: tr("Featured placement", "Mise en avant") })]),
-            el("p", {
-              class: "sponsor-panel-sub",
-              text: tr(
-                "Appear in “Sponsored” slots when your school fits what a student is looking for. The normal ranking never changes.",
-                "Apparaissez dans les emplacements «\u00a0Sponsorisé\u00a0» quand votre établissement correspond à ce que cherche un élève. Le classement normal ne change jamais."
-              ),
-            }),
-          ]),
-          d && d.active ? el("span", { class: "sponsor-state is-on", text: tr("Active", "Active") }) : null,
-        ].filter(Boolean))
-      );
+      panel.appendChild(panelHeader(d));
       if (view.error) panel.appendChild(el("div", { class: "alert alert-error", text: view.error }));
       if (!d) return;
+      panel.appendChild(panelStats(d));
 
-      const ctr = d.stats.impressions ? `${((d.stats.clicks / d.stats.impressions) * 100).toFixed(1).replace(".", api.getLang() === "fr" ? "," : ".")} %` : "—";
-      panel.appendChild(
-        el("dl", { class: "sponsor-stats" }, [
-          stat(tr(`Displays · ${d.stats.days} d`, `Affichages · ${d.stats.days} j`), d.stats.impressions.toLocaleString(api.getLang())),
-          stat(tr("Clicks", "Clics"), d.stats.clicks.toLocaleString(api.getLang())),
-          stat(tr("Click rate", "Taux de clic"), ctr),
-          stat(tr("Status", "Statut"), d.active ? tr(`Until ${fmtDate(d.active.until)}`, `Jusqu'au ${fmtDate(d.active.until)}`) : tr("Not featured", "Non mise en avant")),
-        ])
-      );
-
-      // checkout step for the picked plan
       if (view.picked) {
-        const plan = d.plans.find((p) => p.code === view.picked);
-        panel.appendChild(
-          el("div", { class: "sponsor-checkout" }, [
-            el("h3", { text: tr("Summary", "Récapitulatif") }),
-            el("ul", { class: "key-value-list" }, [
-              el("li", {}, [el("span", { text: tr("Placement", "Mise en avant") }), el("strong", { text: `${d.university.name} · ${PLAN_NAMES[plan.code]()}` })]),
-              el("li", {}, [
-                el("span", { text: tr("Starts", "Début") }),
-                el("strong", { text: d.active ? tr(`After the current one (${fmtDate(d.active.until)})`, `Après l'actuelle (${fmtDate(d.active.until)})`) : tr("Now", "Maintenant") }),
-              ]),
-              el("li", {}, [el("span", { text: tr("Price (excl. VAT)", "Prix HT") }), el("strong", { class: "tabular", text: money(plan.price_eur) })]),
-            ]),
-            opts.preview
-              ? null
-              : el("p", {
-                  class: "sponsor-simulated",
-                  text: tr(
-                    "Demo checkout: no card is asked for and nothing is charged.",
-                    "Paiement simulé pour la démo : aucune carte n'est demandée et rien n'est débité."
-                  ),
-                }),
-            el("div", { class: "sponsor-actions" }, [
-              el("button", {
-                type: "button",
-                class: "btn btn-primary",
-                disabled: view.busy,
-                text: opts.preview
-                  ? tr(`Pay ${money(plan.price_eur)}`, `Payer ${money(plan.price_eur)}`)
-                  : tr(`Pay ${money(plan.price_eur)} (simulated)`, `Payer ${money(plan.price_eur)} (simulé)`),
-                onClick: () => post("/api/school/sponsorship", { plan: plan.code }),
-              }),
-              el("button", { type: "button", class: "btn btn-ghost", text: tr("Back", "Retour"), onClick: () => { view.picked = null; render(); } }),
-            ]),
-          ])
-        );
+        panel.appendChild(checkoutView(
+          d,
+          view,
+          opts,
+          (code) => { post("/api/school/sponsorship", { plan: code }).catch((err) => { console.error(err); }); },
+          () => { view.picked = null; render(); }
+        ));
         return;
       }
 
-      panel.appendChild(
-        el("div", { class: "sponsor-plans" }, d.plans.map((p) =>
-          el("div", { class: "sponsor-plan" }, [
-            el("p", { class: "sponsor-plan-name", text: PLAN_NAMES[p.code] ? PLAN_NAMES[p.code]() : p.code }),
-            el("p", { class: "sponsor-plan-price" }, [
-              el("strong", { class: "tabular", text: money(p.price_eur) }),
-              el("span", { text: tr(" excl. VAT", " HT") }),
-            ]),
-            el("button", {
-              type: "button",
-              class: "btn btn-secondary",
-              text: d.active ? tr("Extend", "Prolonger") : tr("Choose", "Choisir"),
-              onClick: () => { view.picked = p.code; render(); },
-            }),
-          ])
-        ))
-      );
-      panel.appendChild(perks());
+      panel.appendChild(plansGrid(d, (code) => { view.picked = code; render(); }));
+      panel.appendChild(perksList());
       if (d.active) {
         panel.appendChild(
           el("button", {
