@@ -1023,10 +1023,11 @@ def sync_cartography_to_db(
     """Download fr-esr-cartographie_formations_parcoursup (all years by default) and store in SQLite."""
     if annee is not None and not _YEAR_RE.fullmatch(annee):
         raise ValueError("Invalid cartography year")
+    where_filter = f"annee='{annee}'" if annee else None
     rows = records if records is not None else download_all_parcoursup_records(
         dataset_id=PARCOURSUP_CARTO_DATASET,
         lang=lang,
-        where=f"annee='{annee}'" if annee else None,
+        where=where_filter,
         api_key=api_key,
         timeout=timeout,
     )
