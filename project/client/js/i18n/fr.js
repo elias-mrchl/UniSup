@@ -1,19 +1,16 @@
-// French UI dictionary. Keys must match en.js; add a language by adding a file like this one.
-export default {
+// French UI dictionary. Keys must match en.js.
+export default JSON.parse(`{
   "a11y.skip": "Aller au contenu",
   "a11y.mainNav": "Navigation principale",
   "a11y.language": "Langue",
-
   "nav.home": "Accueil",
   "nav.explore": "Explorer",
   "nav.chances": "Mes chances",
   "nav.orientation": "Orientation",
   "nav.account": "Mon compte",
   "nav.login": "Se connecter",
-
   "footer.demo": "Données de démonstration : chiffres indicatifs et arrondis, à vérifier auprès des établissements.",
   "footer.stack": "Serveur Python, base SQLite et moteur de recherche écrit en C.",
-
   "common.loading": "Chargement…",
   "common.public": "Public",
   "common.private": "Privé",
@@ -27,11 +24,9 @@ export default {
   "common.match": "Correspondance",
   "common.chances": "Chances",
   "common.retry": "Réessayer",
-
   "error.network": "Le serveur ne répond pas. Vérifie qu'il tourne, puis réessaie.",
   "error.timeout": "Le serveur met trop de temps à répondre. Réessaie dans un instant.",
   "error.generic": "Une erreur est survenue : {message}",
-
   "home.title": "Trouve ta formation, partout en Europe.",
   "home.lead": "Compare {schools} écoles publiques et privées dans {countries} pays, estime tes chances d'admission et découvre les métiers et salaires auxquels elles mènent.",
   "home.leadFallback": "Compare les écoles publiques et privées d'Europe, estime tes chances d'admission et découvre les métiers et salaires auxquels elles mènent.",
@@ -55,7 +50,6 @@ export default {
   "home.tool.orientation.title": "Choisir ma voie",
   "home.tool.orientation.text": "{professions} métiers détaillés : salaire de départ et à cinq ans, par secteur et par entreprise qui recrute.",
   "home.tool.orientation.link": "Commencer",
-
   "board.title": "Départs du jour",
   "board.subtitle": "Tes chances d'admission avec {grade}/20 de moyenne",
   "board.colDestination": "Destination",
@@ -64,7 +58,6 @@ export default {
   "board.more": "Voir toutes les écoles",
   "board.empty": "Aucune école dans l'annuaire pour l'instant.",
   "board.clockLabel": "Heure actuelle",
-
   "explore.title": "Explorer les écoles",
   "explore.lead": "Les résultats sont classés par notre moteur de recherche écrit en C, selon tes filtres et tes priorités.",
   "explore.sourceEu": "Écoles européennes",
@@ -94,7 +87,6 @@ export default {
   "explore.colAccess": "Taux d'accès",
   "explore.seeSheet": "Fiche Parcoursup",
   "explore.engineFallback": "Moteur C indisponible : liste affichée sans classement.",
-
   "school.back": "Retour à l'annuaire",
   "school.tuition": "Frais de scolarité",
   "school.acceptance": "Taux d'admission",
@@ -112,7 +104,6 @@ export default {
   "school.partners": "Partenaires d'échange",
   "school.noData": "Pas encore de données pour cette rubrique.",
   "school.notFound": "Cette école n'existe pas ou a été retirée de l'annuaire.",
-
   "chances.title": "Estime tes chances d'admission",
   "chances.lead": "Indique ta moyenne et l'école visée : on compare ton niveau au profil des admis et à la sélectivité de l'école.",
   "chances.school": "École visée",
@@ -132,7 +123,6 @@ export default {
   "chances.factorBudgetKo": "Frais de {fee} par an : au-dessus de ton budget",
   "chances.alternatives": "Là où tes chances sont les plus fortes",
   "chances.method": "Calcul du moteur C : un modèle logistique combine ta moyenne, le niveau attendu et le taux d'admission de l'école.",
-
   "orientation.title": "Choisis ta voie",
   "orientation.lead": "Dis-nous où tu en es et ce qui t'attire : on te montre les métiers, leurs salaires par entreprise et les écoles qui y mènent.",
   "orientation.stage": "Où en es-tu ?",
@@ -161,7 +151,6 @@ export default {
   "orientation.tutorCareer": "Métier suggéré",
   "orientation.tutorSalary": "Salaire de départ estimé",
   "orientation.tutorCompanies": "Entreprises qui recrutent",
-
   "sector.tech": "Tech et numérique",
   "sector.engineering": "Ingénierie et industrie",
   "sector.health": "Santé",
@@ -170,7 +159,6 @@ export default {
   "sector.arts": "Arts et design",
   "sector.science": "Sciences et environnement",
   "sector.education": "Enseignement",
-
   "advice.college.tech": "Mathématiques, NSI (numérique et sciences informatiques)",
   "advice.college.engineering": "Mathématiques, physique-chimie, sciences de l'ingénieur",
   "advice.college.health": "SVT, physique-chimie, mathématiques",
@@ -187,7 +175,6 @@ export default {
   "advice.lycee.arts": "DN MADE, écoles d'art sur concours, école d'architecture",
   "advice.lycee.science": "Licence de sciences, classe préparatoire BCPST",
   "advice.lycee.education": "Licence dans ta discipline, puis master MEEF",
-
   "account.title": "Mon compte",
   "account.hello": "Bonjour {name}",
   "account.why": "Ton compte garde ta moyenne, ton budget et tes priorités pour personnaliser les classements.",
@@ -213,14 +200,12 @@ export default {
   "account.savePriorities": "Enregistrer mes priorités",
   "account.prioritiesSaved": "Priorités enregistrées.",
   "account.logout": "Se déconnecter",
-
   "notFound.title": "Cette page n'existe pas.",
   "notFound.link": "Retour à l'accueil",
-
   "enum.local_only": "Langue du pays",
   "enum.english_taught": "En anglais",
   "enum.bilingual": "Bilingue",
   "enum.major_metropolis": "Grande métropole",
   "enum.mid_student_town": "Ville étudiante",
   "enum.rural_campus": "Campus hors ville"
-};
+}`);

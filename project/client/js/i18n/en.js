@@ -1,19 +1,16 @@
 // English UI dictionary. Keys must match fr.js.
-export default {
+export default JSON.parse(`{
   "a11y.skip": "Skip to content",
   "a11y.mainNav": "Main navigation",
   "a11y.language": "Language",
-
   "nav.home": "Home",
   "nav.explore": "Explore",
   "nav.chances": "My chances",
   "nav.orientation": "Guidance",
   "nav.account": "My account",
   "nav.login": "Sign in",
-
   "footer.demo": "Demo data: rounded, indicative figures. Check them with each institution.",
   "footer.stack": "Python server, SQLite database and a search engine written in C.",
-
   "common.loading": "Loading…",
   "common.public": "Public",
   "common.private": "Private",
@@ -27,11 +24,9 @@ export default {
   "common.match": "Match",
   "common.chances": "Chances",
   "common.retry": "Try again",
-
   "error.network": "The server is not responding. Check that it is running, then try again.",
   "error.timeout": "The server is taking too long to answer. Try again in a moment.",
   "error.generic": "Something went wrong: {message}",
-
   "home.title": "Find your degree, anywhere in Europe.",
   "home.lead": "Compare {schools} public and private schools across {countries} countries, estimate your admission chances and see the jobs and salaries they lead to.",
   "home.leadFallback": "Compare public and private schools across Europe, estimate your admission chances and see the jobs and salaries they lead to.",
@@ -55,7 +50,6 @@ export default {
   "home.tool.orientation.title": "Choose my path",
   "home.tool.orientation.text": "{professions} detailed jobs: starting and five-year salary, by sector and by hiring company.",
   "home.tool.orientation.link": "Get started",
-
   "board.title": "Today's departures",
   "board.subtitle": "Your admission chances with a {grade}/20 average",
   "board.colDestination": "Destination",
@@ -64,7 +58,6 @@ export default {
   "board.more": "See all schools",
   "board.empty": "No schools in the directory yet.",
   "board.clockLabel": "Current time",
-
   "explore.title": "Explore schools",
   "explore.lead": "Results are ranked by our search engine written in C, using your filters and priorities.",
   "explore.sourceEu": "European schools",
@@ -94,7 +87,6 @@ export default {
   "explore.colAccess": "Access rate",
   "explore.seeSheet": "Parcoursup page",
   "explore.engineFallback": "C engine unavailable: showing an unranked list.",
-
   "school.back": "Back to the directory",
   "school.tuition": "Tuition fees",
   "school.acceptance": "Acceptance rate",
@@ -112,7 +104,6 @@ export default {
   "school.partners": "Exchange partners",
   "school.noData": "No data for this section yet.",
   "school.notFound": "This school does not exist or was removed from the directory.",
-
   "chances.title": "Estimate your admission chances",
   "chances.lead": "Enter your average and the school you want: we compare your level with admitted students and the school's selectivity.",
   "chances.school": "Target school",
@@ -132,7 +123,6 @@ export default {
   "chances.factorBudgetKo": "Fees of {fee} per year: above your budget",
   "chances.alternatives": "Where your chances are strongest",
   "chances.method": "Computed by the C engine: a logistic model combines your average, the expected level and the school's acceptance rate.",
-
   "orientation.title": "Choose your path",
   "orientation.lead": "Tell us where you are and what draws you: we show you jobs, their salaries by company and the schools that lead there.",
   "orientation.stage": "Where are you now?",
@@ -161,7 +151,6 @@ export default {
   "orientation.tutorCareer": "Suggested job",
   "orientation.tutorSalary": "Estimated starting salary",
   "orientation.tutorCompanies": "Companies hiring",
-
   "sector.tech": "Tech and digital",
   "sector.engineering": "Engineering and industry",
   "sector.health": "Health",
@@ -170,7 +159,6 @@ export default {
   "sector.arts": "Arts and design",
   "sector.science": "Science and environment",
   "sector.education": "Teaching",
-
   "advice.college.tech": "Mathematics, computer science",
   "advice.college.engineering": "Mathematics, physics and chemistry, engineering science",
   "advice.college.health": "Life and earth sciences, physics and chemistry, mathematics",
@@ -187,7 +175,6 @@ export default {
   "advice.lycee.arts": "Applied arts bachelor, art schools by entrance exam, architecture school",
   "advice.lycee.science": "Science degree, biology and earth sciences preparatory classes",
   "advice.lycee.education": "Degree in your subject, then a teaching master's",
-
   "account.title": "My account",
   "account.hello": "Hello {name}",
   "account.why": "Your account keeps your average, budget and priorities to personalise rankings.",
@@ -213,14 +200,12 @@ export default {
   "account.savePriorities": "Save my priorities",
   "account.prioritiesSaved": "Priorities saved.",
   "account.logout": "Sign out",
-
   "notFound.title": "This page does not exist.",
   "notFound.link": "Back to home",
-
   "enum.local_only": "Local language",
   "enum.english_taught": "In English",
   "enum.bilingual": "Bilingual",
   "enum.major_metropolis": "Major city",
   "enum.mid_student_town": "Student town",
   "enum.rural_campus": "Out-of-town campus"
-};
+}`);
