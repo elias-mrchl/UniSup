@@ -2934,9 +2934,10 @@
     const pct = (v) => (v === null || v === undefined ? "—" : `${Math.round(Number(v))}%`);
     const place = [u.city, countryNames(u.country_code)].filter(Boolean).join(", ");
     const dist = Number.isFinite(u.distance_km) ? ` · ${u.distance_km} km` : "";
+    const bandText = u.admission_band ? ` · ${t("sug_band_" + u.admission_band)}` : "";
     const chance = u.admission_probability === null || u.admission_probability === undefined
       ? "—"
-      : `${pct(u.admission_probability)}${u.admission_band ? ` · ${t("sug_band_" + u.admission_band)}` : ""}`;
+      : `${pct(u.admission_probability)}${bandText}`;
 
     const facts = [
       [fr ? "Lieu" : "Location", `${place}${dist}`],
@@ -4377,8 +4378,12 @@
   // explorer). The URL decides first (?mode=, or lookup filters in it), then the last choice.
   // The Explore URL for a query string; inside /dev/demo it stays on the demo route
   function explorePath(qs) {
-    if (state.demo) return `/dev/demo?step=explore${qs ? `&${qs}` : ""}`;
-    return `/explore${qs ? `?${qs}` : ""}`;
+    if (state.demo) {
+      const demoQuery = qs ? `&${qs}` : "";
+      return `/dev/demo?step=explore${demoQuery}`;
+    }
+    const queryStr = qs ? `?${qs}` : "";
+    return `/explore${queryStr}`;
   }
 
   function exploreMode() {

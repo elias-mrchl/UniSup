@@ -101,7 +101,8 @@ export default {
       const budget = Number(budgetInput.value) || 0;
       const params = new URLSearchParams();
       if (id) params.set("school", String(id));
-      window.history.replaceState({}, "", `/chances${params.toString() ? `?${params}` : ""}`);
+      const qs = params.toString();
+      window.history.replaceState({}, "", qs ? `/chances?${qs}` : "/chances");
       const current = ++requestId;
       try {
         // max_budget_eur: null keeps over-budget schools: the budget only filters the alternatives.

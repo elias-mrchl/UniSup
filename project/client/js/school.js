@@ -325,7 +325,7 @@
   function preferenceTarget(p) {
     if (p.target === null || p.target === undefined) return "";
     if (typeof p.target === "boolean" || p.target === 0 || p.target === 1) return p.target ? "✓" : "✗";
-    return `${p.target}${p.unit ? ` ${p.unit}` : ""}`;
+    return p.unit ? `${p.target} ${p.unit}` : String(p.target);
   }
 
   async function openProfile(summary, onChange) {
@@ -503,7 +503,7 @@
               el("strong", { text: th.with }),
               th.unread > 0 ? el("span", { class: "count-badge", text: String(th.unread) }) : null,
             ].filter(Boolean)),
-            el("span", { class: "msg-thread-snippet", text: `${th.last_from_me ? `${t("msg_you_sent")} · ` : ""}${th.last_message}` }),
+            el("span", { class: "msg-thread-snippet", text: (th.last_from_me ? `${t("msg_you_sent")} · ` : "") + th.last_message }),
           ])
         );
       });
