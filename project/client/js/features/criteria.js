@@ -11,7 +11,7 @@ export function formatCriterionValue(criterion) {
   }
   if (type === "enum" || type === "text") {
     const raw = criterion.text_value;
-    return raw ? tOr(`enum.${raw}`, raw.replace(/_/g, " ")) : "—";
+    return raw ? tOr(`enum.${raw}`, raw.replaceAll("_", " ")) : "—";
   }
   const value = criterion.num_value;
   if (value === null || value === undefined) return "—";
