@@ -55,6 +55,12 @@ class _UniSupHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
 
 
+def _parse_optional_public_flag(pub_raw: Optional[str]) -> Optional[int]:
+    if pub_raw is None:
+        return None
+    return 1 if pub_raw.lower() in ("1", "true") else 0
+
+
 class UniSupRequestHandler(BaseHTTPRequestHandler):
     """HTTP request router for UniSup REST API and static frontend."""
 
@@ -216,7 +222,7 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
             lang,
             category_id=cat_id,
             country_code=query.get("country_code", [None])[0],
-            is_public=None if pub_raw is None else (1 if pub_raw.lower() in ("1", "true") else 0),
+            is_public=_parse_optional_public_flag(pub_raw),
             query_text=query.get("q", [None])[0],
             limit=limit,
             offset=offset,
@@ -255,7 +261,7 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
                     q=q_text,
                     city=query.get("city", [None])[0],
                     fili=query.get("fili", [None])[0],
-                    is_public=None if pub_raw is None else (1 if pub_raw.lower() in ("1", "true") else 0),
+                    is_public=_parse_optional_public_flag(pub_raw),
                     cod_uai=query.get("cod_uai", [None])[0],
                     session=query.get("session", [None])[0],
                     allow_remote_fallback=fallback_raw != "0",

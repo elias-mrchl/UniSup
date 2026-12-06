@@ -909,7 +909,8 @@ def _build_carto_tuple(
 
     uni_id = None
     if uai:
-        cat = "vocational_alternance" if has_app else ("public_university" if is_public else "private_university")
+        base_cat = "public_university" if is_public else "private_university"
+        cat = "vocational_alternance" if has_app else base_cat
         uni_id = _ensure_institution_for_uai(
             conn, uai, name, commune, is_public, cat, etab_url or fiche_url,
             f"{_PSUP_LABEL} {yr} · {commune}", by_slug, fr_by_name_city, cat_map,

@@ -522,7 +522,8 @@ def _resolve_home(
     notes: list[dict[str, str]] = []
     country = normalize_country(payload.get("home_country") or (user.get("home_country") if user else "") or "")
     explicit = _valid_latlon(payload.get("home_lat"), payload.get("home_lon"))
-    city_raw = payload.get("home_city") if "home_city" in payload else (user.get("home_city") if user else "")
+    user_city = user.get("home_city") if user else ""
+    city_raw = payload.get("home_city") if "home_city" in payload else user_city
     city = str(city_raw or "").strip()
     if explicit:
         return {
@@ -1053,6 +1054,12 @@ def _parse_country_and_category_filters(payload: Mapping[str, Any]) -> Optional[
     return cat_ids, country_codes
 
 
+def _parse_public_filter(pub_raw: Any) -> int:
+    if pub_raw is None:
+        return -1
+    return 1 if pub_raw in (True, 1, "1", "true", "True") else 0
+
+
 def _parse_search_params(payload: Mapping[str, Any], user: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
     limit = _parse_int_range(payload.get("limit", 50), 1, MAX_RESULTS)
     diplomas = _string_list(payload, "diplomas")
@@ -1090,7 +1097,7 @@ def _parse_search_params(payload: Mapping[str, Any], user: Optional[Mapping[str,
         "max_dist": max_dist,
         "student_grade": student_grade,
         "max_budget": max_budget,
-        "public_filter": -1 if pub_raw is None else (1 if pub_raw in (True, 1, "1", "true", "True") else 0),
+        "public_filter": _parse_public_filter(pub_raw),
         "uni_ids": _parse_int_list(payload.get("university_ids"), 200, 1),
     }
 
@@ -1284,7 +1291,8 @@ def run_c_search(
     home, home_notes = _resolve_home(conn, payload, user)
     notes.extend(home_notes)
     meta["home"] = {k: home[k] for k in ("name", "country", "lat", "lon", "source", "ambiguous")} if home else None
-    country_hint = params["country_codes"][0] if len(params["country_codes"]) == 1 else (home["country"] if home else None)
+    fallback_country = home["country"] if home else None
+    country_hint = params["country_codes"][0] if len(params["country_codes"]) == 1 else fallback_country
     anchors, inside_targets, target_notes = (
         _target_anchors(conn, uni_rows, params["target_cities"], country_hint or None) if params["target_cities"] else ([], set(), [])
     )
