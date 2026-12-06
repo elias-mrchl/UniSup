@@ -5,7 +5,6 @@ import hashlib
 import hmac
 import json
 import math
-import re
 import secrets
 import sqlite3
 import threading
@@ -22,7 +21,6 @@ MAX_PASSWORD_LENGTH = 256
 MAX_NAME_LENGTH = 120
 MAX_CITY_LENGTH = 120
 _DUMMY_SALT = "0" * 32
-_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
 _MAX_FAILED_LOGINS = 10
 _LOCKOUT_WINDOW_SECONDS = 300
 _SELECT_USER_BY_ID = "SELECT * FROM users WHERE id = ?"
@@ -31,7 +29,13 @@ _FAILED_LOGINS: dict[str, list[float]] = {}
 
 
 def _valid_email(email: str) -> bool:
-    return bool(_EMAIL_RE.fullmatch(email)) and len(email) <= 254
+    if len(email) > 254 or any(ch.isspace() for ch in email):
+        return False
+    local, sep, domain = email.partition("@")
+    if not sep or not local or "@" in domain:
+        return False
+    dot = domain.rfind(".")
+    return 0 < dot <= len(domain) - 3
 
 
 def _is_login_throttled(email: str) -> bool:
