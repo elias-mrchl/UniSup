@@ -105,7 +105,8 @@
     try {
       const res = await api.request("/api/messages/unread");
       setBadge(res.unread || 0);
-    } catch (_) {
+    } catch (err) {
+      console.warn("Unable to read unread count:", err);
       setBadge(0);
     }
   }
@@ -752,7 +753,8 @@
       uniList.innerHTML = "";
       res.universities.forEach((u) => uniList.appendChild(buildAdminSchoolOptionBtn(u, picked, uniInput, uniList)));
       uniList.hidden = res.universities.length === 0;
-    } catch (_) {
+    } catch (err) {
+      console.warn("University autocomplete failed:", err);
       uniList.hidden = true;
     }
   }
@@ -858,7 +860,8 @@
           try {
             await navigator.clipboard.writeText(login);
             copy.textContent = t("adm_school_copied");
-          } catch (_) {
+          } catch (err) {
+            console.warn("Clipboard write failed:", err);
             copy.disabled = true;
           }
         },

@@ -23,7 +23,9 @@
         document.documentElement.dataset.theme = savedTheme;
         document.documentElement.style.colorScheme = savedTheme;
         if (localStorage.getItem("unisup_motion") === "off") document.documentElement.dataset.motion = "off";
-      } catch (e) {}
+      } catch (err) {
+        console.warn("Unable to read theme preference:", err);
+      }
       // Hidden until the app has rendered once (app.js removes it). Safety net if a script fails:
       // show the page anyway 2.5 s after everything has loaded.
       document.documentElement.classList.add("app-loading");

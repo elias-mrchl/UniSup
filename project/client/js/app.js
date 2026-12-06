@@ -81,7 +81,8 @@
       if (!raw || !Array.isArray(raw.items)) return { ids: [], items: [] };
       const items = raw.items.filter((item) => item && Number.isFinite(Number(item.id)) && Number(item.id) > 0);
       return { ids: items.map((item) => Number(item.id)), items };
-    } catch (_) {
+    } catch (err) {
+      console.warn("Unable to read guest wishlist:", err);
       return { ids: [], items: [] };
     }
   }
@@ -172,7 +173,8 @@
         if (guest.ids.length > 0) clearGuestWishlist();
         state.wishlistItems = res.wishlist || [];
         state.wishlistIds = new Set((res.ids || state.wishlistItems.map((u) => u.id)).map(Number));
-      } catch (_) {
+      } catch (err) {
+        console.warn("Unable to load wishlist:", err);
         state.wishlistItems = [];
         state.wishlistIds = new Set();
       }
@@ -1495,14 +1497,18 @@
     try {
       const saved = localStorage.getItem("unisup_onb_mode");
       if (saved === "swipe" || saved === "list") return saved;
-    } catch (_) {}
+    } catch (err) {
+      console.warn("Unable to read onboarding mode:", err);
+    }
     return "swipe";
   }
 
   function saveOnboardingMode(mode) {
     try {
       localStorage.setItem("unisup_onb_mode", mode);
-    } catch (_) {}
+    } catch (err) {
+      console.warn("Unable to save onboarding mode:", err);
+    }
   }
 
   function isSwipeModeActive(ob) {
@@ -1557,7 +1563,8 @@
     try {
       const data = await api.request(`/api/places?${params.toString()}`);
       return data.places || [];
-    } catch (_) {
+    } catch (err) {
+      console.warn("Place autocomplete request failed:", err);
       return [];
     }
   }
@@ -2488,7 +2495,8 @@
     try {
       const dn = new Intl.DisplayNames([lang], { type: "region" });
       return dn.of(entry.code) || (lang === "fr" ? entry.fr : entry.en);
-    } catch (_) {
+    } catch (err) {
+      console.warn("Intl.DisplayNames unavailable:", err);
       return lang === "fr" ? entry.fr : entry.en;
     }
   }
@@ -2673,7 +2681,8 @@
     try {
       const parsed = new URL(String(raw).trim());
       return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
-    } catch (_) {
+    } catch (err) {
+      console.warn("Invalid university URL:", err);
       return null;
     }
   }
