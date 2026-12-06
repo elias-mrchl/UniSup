@@ -1716,7 +1716,7 @@
         desc: t("q_grade_desc"),
         when: (_ans, u, stateOb) => stateOb.revisitAll || u?.grade_avg === null || u?.grade_avg === undefined,
         options: [
-          { value: "high", label: fr ? "Excellent (≈ 16–20 / 20)" : "Excellent (≈ 16–20 / 20)", sub: fr ? "DE 1,0–1,5 · ES 9–10 · IT 28–30 · PL 4,5–5" : "DE 1.0–1.5 · ES 9–10 · IT 28–30 · PL 4.5–5" },
+          { value: "high", label: "Excellent (≈ 16–20 / 20)", sub: fr ? "DE 1,0–1,5 · ES 9–10 · IT 28–30 · PL 4,5–5" : "DE 1.0–1.5 · ES 9–10 · IT 28–30 · PL 4.5–5" },
           { value: "good", label: fr ? "Bon (≈ 13–15,9 / 20)" : "Good (≈ 13–15.9 / 20)", sub: fr ? "DE 1,6–2,5 · ES 7–8,9 · IT 24–27 · PL 3,5–4,4" : "DE 1.6–2.5 · ES 7–8.9 · IT 24–27 · PL 3.5–4.4" },
           { value: "pass", label: fr ? "Moyen (≈ 10–12,9 / 20)" : "Average (≈ 10–12.9 / 20)", sub: fr ? "DE 2,6–4,0 · ES 5–6,9 · IT 18–23 · PL 3–3,4" : "DE 2.6–4.0 · ES 5–6.9 · IT 18–23 · PL 3–3.4" },
         ],
@@ -1749,7 +1749,7 @@
           { value: "business", label: fr ? "Commerce, Finance & Gestion" : "Business, Finance & Management" },
           { value: "health", label: fr ? "Médecine, Santé & Biologie" : "Medicine, Health & Biology" },
           { value: "law", label: fr ? "Droit & Sciences Politiques" : "Law & Political Science" },
-          { value: "arts", label: fr ? "Arts, Design & Architecture" : "Arts, Design & Architecture" },
+          { value: "arts", label: "Arts, Design & Architecture" },
           { value: "humanities", label: fr ? "Lettres, Langues & Sciences Humaines" : "Humanities, Languages & Education" },
           { value: "sciences", label: fr ? "Maths, Physique, Chimie & STAPS" : "Math, Physics, Chemistry & Sports" },
         ],
@@ -1917,7 +1917,7 @@
         key: "entry_style",
         multi: true,
         cols: 2,
-        kicker: fr ? "Admissions" : "Admissions",
+        kicker: "Admissions",
         title: t("q_entry_title"),
         desc: t("q_entry_desc"),
         options: [
@@ -2866,7 +2866,7 @@
 
     const facts = [
       [fr ? "Lieu" : "Location", `${place}${dist}`],
-      [fr ? "Type" : "Type", u.category_name],
+      ["Type", u.category_name],
       [fr ? "Frais annuels" : "Tuition / year", fmtTuition(u)],
       [fr ? "Vos chances" : "Your chances", chance],
     ];
@@ -4366,7 +4366,7 @@
         el("p", { class: "explore-lead", text: lead }),
       ]),
       el("div", { class: "explore-mode", role: "group", "aria-label": fr ? "Mode de recherche" : "Search mode" }, [
-        modeBtn("normal", fr ? "Simple" : "Simple"),
+        modeBtn("normal", "Simple"),
         modeBtn("advanced", fr ? "Détaillée" : "Detailed"),
       ]),
     ]);
@@ -4886,7 +4886,7 @@
     // Low / Normal / High map to weights 1 / 3 / 6; a saved weight snaps to the nearest step.
     const IMPORTANCE = [
       [1, fr ? "Un peu" : "Low"],
-      [3, fr ? "Normal" : "Normal"],
+      [3, "Normal"],
       [6, fr ? "Beaucoup" : "High"],
     ];
     const nearestWeight = (w) => IMPORTANCE.reduce((best, [v]) => (Math.abs(v - w) < Math.abs(best - w) ? v : best), 3);
@@ -5636,7 +5636,7 @@
         const table = el("table", { class: "results-table" }, [
           el("thead", {}, el("tr", {}, [
             el("th", { scope: "col", text: fr ? "Université" : "University" }),
-            el("th", { scope: "col", text: fr ? "Type" : "Type" }),
+            el("th", { scope: "col", text: "Type" }),
             el("th", { scope: "col", class: "num", text: fr ? "Par an" : "Per year" }),
             el("th", {
               scope: "col",
