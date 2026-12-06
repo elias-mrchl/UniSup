@@ -1,4 +1,4 @@
-window.UniSupTheme = (function () {
+globalThis.UniSupTheme = (function () {
   const THEME_KEY = "unisup_theme";
   const listeners = new Set();
   let currentTheme = "dark";

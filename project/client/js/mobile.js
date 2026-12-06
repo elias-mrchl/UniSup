@@ -29,7 +29,7 @@
 
   // On a phone the explorer's filters fill the first screens: after the student runs a search or
   // switches tab, bring the results into view.
-  const isPhone = () => window.matchMedia("(max-width: 767px)").matches;
+  const isPhone = () => globalThis.matchMedia("(max-width: 767px)").matches;
   let wantResults = false;
 
   function flagResultsScroll(event) {
@@ -46,7 +46,7 @@
     const slot = document.querySelector(".workspace-grid [aria-live]");
     if (!slot || slot.children.length === 0) return;
     wantResults = false;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduce = globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
     slot.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
   }
 

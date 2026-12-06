@@ -1,7 +1,7 @@
 // Legal pages (/legal, /privacy, /terms, /cookies, /accessibility) and the footer year.
 // Loaded after app.js, which shares what it can through window.UniSupApp.
 (function () {
-  const app = window.UniSupApp;
+  const app = globalThis.UniSupApp;
   if (!app) return;
   const { api, el, navigate } = app;
 
@@ -302,12 +302,12 @@
       ...body,
       el("p", { class: "legal-updated", text: fr ? `Mis à jour le ${UPDATED.fr}` : `Last updated ${UPDATED.en}` }),
     ]));
-    window.scrollTo(0, 0);
+    globalThis.scrollTo(0, 0);
   }
 
   const routes = {};
   Object.keys(PAGES).forEach((path) => { routes[path] = (root) => renderPage(path, root); });
-  window.UniSupRoutes = Object.assign(window.UniSupRoutes || {}, routes);
+  globalThis.UniSupRoutes = Object.assign(globalThis.UniSupRoutes || {}, routes);
 
   const year = document.getElementById("footer-year");
   if (year) year.textContent = String(new Date().getFullYear());

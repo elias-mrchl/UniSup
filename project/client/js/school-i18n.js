@@ -196,6 +196,6 @@
     col_university: "Université",
     col_created: "Créé le",
   };
-  Object.assign(window.UNISUP_I18N.en, en);
-  Object.assign(window.UNISUP_I18N.fr, fr);
+  Object.assign(globalThis.UNISUP_I18N.en, en);
+  Object.assign(globalThis.UNISUP_I18N.fr, fr);
 })();

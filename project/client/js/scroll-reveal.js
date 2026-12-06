@@ -8,7 +8,7 @@
 
   function prefersReducedMotion() {
     if (document.documentElement.dataset.motion === "off") return true;
-    return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    return Boolean(globalThis.matchMedia && globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
 
   function destroy() {
@@ -25,7 +25,7 @@
 
   function tagSubpageElements(root) {
     if (!root || root.querySelector(".hero")) return;
-    const vh = window.innerHeight || 800;
+    const vh = globalThis.innerHeight || 800;
 
     const candidates = root.querySelectorAll(
       ".page-section .kicker, .page-section h1, .page-section .measure, .panel, .auth-shell, .school-card, .band"
@@ -89,13 +89,13 @@
   }
 
   function setInitialState(el, vh) {
-    classify(el, vh, window.scrollY);
+    classify(el, vh, globalThis.scrollY);
   }
 
   function updateHeroScroll() {
     if (!heroEl) return;
     const h = heroEl.offsetHeight || 520;
-    const value = Math.max(0, Math.min(1, window.scrollY / (h * 0.92))).toFixed(3);
+    const value = Math.max(0, Math.min(1, globalThis.scrollY / (h * 0.92))).toFixed(3);
     if (value === lastHeroValue) return;
     lastHeroValue = value;
     // Set it on the content only: on .hero it restyles the whole atlas every frame
@@ -103,8 +103,8 @@
   }
 
   function syncScrollEdges() {
-    const vh = window.innerHeight || 800;
-    const scrollY = window.scrollY;
+    const vh = globalThis.innerHeight || 800;
+    const scrollY = globalThis.scrollY;
     const states = tracked.map((el) => nextState(el, vh, scrollY));
     updateHeroScroll();
     tracked.forEach((el, i) => applyState(el, states[i]));
@@ -145,17 +145,17 @@
     tracked = Array.from(document.querySelectorAll("[data-reveal]"));
     if (tracked.length === 0 && !heroEl) return;
 
-    const vh = window.innerHeight || 800;
+    const vh = globalThis.innerHeight || 800;
     tracked.forEach((el) => setInitialState(el, vh));
 
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
+    globalThis.addEventListener("scroll", onScroll, { passive: true });
+    globalThis.addEventListener("resize", onScroll, { passive: true });
     cleanupFns.push(() => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      globalThis.removeEventListener("scroll", onScroll);
+      globalThis.removeEventListener("resize", onScroll);
     });
   }
 
-  window.UniSupMotion = { observe, destroy };
+  globalThis.UniSupMotion = { observe, destroy };
 })();
 

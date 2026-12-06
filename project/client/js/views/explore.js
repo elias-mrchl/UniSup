@@ -34,7 +34,7 @@ function writeFilters(filters) {
     if (value && !(key === "source" && value === "eu")) params.set(key, value);
   });
   const search = params.toString();
-  window.history.replaceState({}, "", search ? `/explore?${search}` : "/explore");
+  globalThis.history.replaceState({}, "", search ? `/explore?${search}` : "/explore");
 }
 
 function select(options, value) {

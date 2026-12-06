@@ -272,7 +272,7 @@
     const featured = HUBS.filter((h) => h.featured).map((h) => hubById[h.id]);
     let focusIdx = 0;
     let timerId = null;
-    const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduceMotion = globalThis.matchMedia && globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     function positionCallout(hub) {
       const w = heroEl.clientWidth || 1200;
@@ -319,12 +319,12 @@
       const hub = featured[focusIdx % featured.length];
       if (hub) positionCallout(hub);
     }
-    window.addEventListener("resize", onResize, { passive: true });
+    globalThis.addEventListener("resize", onResize, { passive: true });
 
     setActiveHub(0);
 
     if (!reduceMotion) {
-      timerId = window.setInterval(() => {
+      timerId = globalThis.setInterval(() => {
         if (document.hidden) return;
         focusIdx = (focusIdx + 1) % featured.length;
         setActiveHub(focusIdx);
@@ -332,12 +332,12 @@
     }
 
     activeCleanup = function cleanup() {
-      if (timerId) window.clearInterval(timerId);
-      window.removeEventListener("resize", onResize);
+      if (timerId) globalThis.clearInterval(timerId);
+      globalThis.removeEventListener("resize", onResize);
     };
 
     return activeCleanup;
   }
 
-  window.UniSupHeroAtlas = { mount, destroy };
+  globalThis.UniSupHeroAtlas = { mount, destroy };
 })();

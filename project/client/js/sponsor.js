@@ -3,7 +3,7 @@
 // is never changed. Schools buy a plan in the school space; checkout is simulated (no card data).
 // Loaded after app.js, which exposes what it shares through window.UniSupApp.
 (function () {
-  const app = window.UniSupApp;
+  const app = globalThis.UniSupApp;
   if (!app) return;
   const { api, el } = app;
   const tr = (en, fr) => (api.getLang() === "fr" ? fr : en);
@@ -311,7 +311,7 @@
             disabled: view.busy,
             text: tr("Stop the placement now", "Arrêter la mise en avant maintenant"),
             onClick: () => {
-              if (window.confirm(tr("Stop the featured placement now?", "Arrêter la mise en avant maintenant ?"))) {
+              if (globalThis.confirm(tr("Stop the featured placement now?", "Arrêter la mise en avant maintenant ?"))) {
                 post("/api/school/sponsorship/cancel").catch((err) => {
                   console.error(err);
                 });
@@ -329,5 +329,5 @@
     return panel;
   }
 
-  window.UniSupSponsor = { slot, schoolPanel };
+  globalThis.UniSupSponsor = { slot, schoolPanel };
 })();

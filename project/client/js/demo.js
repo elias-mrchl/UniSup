@@ -2,7 +2,7 @@
 // It signs in a throwaway demo student, shortens onboarding to a few pre-filled questions and
 // adds a step bar (Back / Next / Restart / Exit). Every page underneath is the normal one.
 (function () {
-  const app = window.UniSupApp;
+  const app = globalThis.UniSupApp;
   if (!app) return;
   const { api, el, state } = app;
 
@@ -48,7 +48,7 @@
   let busy = false;
 
   function urlStep() {
-    const id = new URLSearchParams(window.location.search).get("step");
+    const id = new URLSearchParams(globalThis.location.search).get("step");
     if (stepIndex(id) >= 0) return id;
     try {
       const saved = sessionStorage.getItem(STEP_KEY);
@@ -65,14 +65,14 @@
     if (state.demo) state.demo.step = id;
     try { sessionStorage.setItem(STEP_KEY, id); } catch (_) { /* storage blocked */ }
     const url = stepUrl(id);
-    if (replace) window.history.replaceState({}, "", url);
-    else window.history.pushState({}, "", url);
+    if (replace) globalThis.history.replaceState({}, "", url);
+    else globalThis.history.pushState({}, "", url);
   }
 
   function goTo(id) {
     setStep(id);
     app.renderRoute();
-    window.scrollTo({ top: 0, behavior: "instant" });
+    globalThis.scrollTo({ top: 0, behavior: "instant" });
   }
 
   // ---- demo account ----
@@ -254,8 +254,8 @@
     page.appendChild(
       el("section", { class: "page-section container" }, [
         el("div", { class: "kicker", style: "margin-bottom:14px;", text: tr("School space", "Espace école") }),
-        window.UniSupSponsor
-          ? window.UniSupSponsor.schoolPanel({ preview: true })
+        globalThis.UniSupSponsor
+          ? globalThis.UniSupSponsor.schoolPanel({ preview: true })
           : el("p", { text: tr("Not available.", "Indisponible.") }),
       ])
     );
@@ -271,8 +271,8 @@
     }
 
     const step = resolveDemoStep(rawStep, state.onboarding);
-    if (step === "explore" && !new URLSearchParams(window.location.search).has("city")) {
-      window.history.replaceState({}, "", stepUrl("explore"));
+    if (step === "explore" && !new URLSearchParams(globalThis.location.search).has("city")) {
+      globalThis.history.replaceState({}, "", stepUrl("explore"));
     }
     setStep(step, { replace: true });
 
@@ -308,8 +308,8 @@
   }
 
   // Back/forward out of /dev/demo ends the demo mode (registered before app.js's own listener)
-  window.addEventListener("popstate", () => {
-    if (window.location.pathname !== ROUTE) exitDemo();
+  globalThis.addEventListener("popstate", () => {
+    if (globalThis.location.pathname !== ROUTE) exitDemo();
   });
 
   // Arrow keys move between steps while presenting, unless typing or a dialog is open
@@ -326,6 +326,6 @@
     else prev();
   });
 
-  window.UniSupDemo = { handleNavigate };
-  window.UniSupRoutes = Object.assign(window.UniSupRoutes || {}, { [ROUTE]: render });
+  globalThis.UniSupDemo = { handleNavigate };
+  globalThis.UniSupRoutes = Object.assign(globalThis.UniSupRoutes || {}, { [ROUTE]: render });
 })();

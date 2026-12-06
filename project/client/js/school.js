@@ -1,7 +1,7 @@
 // School space (/school), messaging (/messages) and the apply / contact actions of the university
 // dialog. Loaded after app.js, which exposes what it shares through window.UniSupApp.
 (function () {
-  const app = window.UniSupApp;
+  const app = globalThis.UniSupApp;
   if (!app) return;
   const { api, el, state, t } = app;
 
@@ -292,7 +292,7 @@
       el("section", { class: "page-section container" }, [
         head,
         stats,
-        window.UniSupSponsor ? window.UniSupSponsor.schoolPanel() : null,
+        globalThis.UniSupSponsor ? globalThis.UniSupSponsor.schoolPanel() : null,
         el("div", { class: "school-toolbar" }, [tabs, search]),
         listSlot,
         moreSlot,
@@ -468,7 +468,7 @@
   async function renderMessages(root) {
     if (!requireRole(root, () => isSchool() || isStudent())) return;
 
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(globalThis.location.search);
     const shell = el("div", { class: "msg-shell" });
     const listPane = el("aside", { class: "msg-list", "aria-label": t("msg_title") });
     const pane = el("div", { class: "msg-pane" });
@@ -485,7 +485,7 @@
 
     function selectThread(id) {
       chat.openId = id;
-      window.history.replaceState(null, "", id ? `/messages?thread=${id}` : "/messages");
+      globalThis.history.replaceState(null, "", id ? `/messages?thread=${id}` : "/messages");
       shell.classList.toggle("showing-thread", Boolean(id));
       renderThreadList();
     }
@@ -956,8 +956,8 @@
     loadAccounts(true).catch(logAsyncError);
   }
 
-  window.UniSupSchool = { syncNav, decorateUniversityDialog, renderAdminSchools, redirectAfterLogin: () => (isSchool() ? "/school" : null) };
-  window.UniSupRoutes = Object.assign(window.UniSupRoutes || {}, {
+  globalThis.UniSupSchool = { syncNav, decorateUniversityDialog, renderAdminSchools, redirectAfterLogin: () => (isSchool() ? "/school" : null) };
+  globalThis.UniSupRoutes = Object.assign(globalThis.UniSupRoutes || {}, {
     "/school": renderSchool,
     "/messages": renderMessages,
   });

@@ -197,7 +197,7 @@ export default {
     function syncUrl() {
       const params = new URLSearchParams({ stage });
       if (sectors.size) params.set("interests", [...sectors].join(","));
-      window.history.replaceState({}, "", `/orientation?${params}`);
+      globalThis.history.replaceState({}, "", `/orientation?${params}`);
     }
 
     function draw() {

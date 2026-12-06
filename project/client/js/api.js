@@ -1,4 +1,4 @@
-window.UniSupApi = (function () {
+globalThis.UniSupApi = (function () {
   const TOKEN_KEY = "unisup_token";
   const LANG_KEY = "unisup_lang";
   const EU_LANGS = new Set([

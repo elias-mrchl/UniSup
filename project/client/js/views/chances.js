@@ -102,7 +102,7 @@ export default {
       const params = new URLSearchParams();
       if (id) params.set("school", String(id));
       const qs = params.toString();
-      window.history.replaceState({}, "", qs ? `/chances?${qs}` : "/chances");
+      globalThis.history.replaceState({}, "", qs ? `/chances?${qs}` : "/chances");
       const current = ++requestId;
       try {
         // max_budget_eur: null keeps over-budget schools: the budget only filters the alternatives.

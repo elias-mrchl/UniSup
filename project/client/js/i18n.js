@@ -1,4 +1,4 @@
-window.UNISUP_EU_LANGS = [
+globalThis.UNISUP_EU_LANGS = [
   { code: "en", label: "EN · English" },
   { code: "fr", label: "FR · Français" },
   { code: "de", label: "DE · Deutsch" },
@@ -25,7 +25,7 @@ window.UNISUP_EU_LANGS = [
   { code: "mt", label: "MT · Malti" },
 ];
 
-window.UNISUP_I18N = {
+globalThis.UNISUP_I18N = {
   en: {
     nav_school: "School",
     nav_messages: "Messages",

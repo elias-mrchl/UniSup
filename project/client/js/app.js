@@ -1,5 +1,5 @@
 (function () {
-  const api = window.UniSupApi;
+  const api = globalThis.UniSupApi;
   const HOUSING_VALUES = ["with_parents", "dorms", "rental_ease"];
 
   function logAsyncError(err) {
@@ -353,8 +353,8 @@
   }
 
   function t(key) {
-    const dict = window.UNISUP_I18N[api.getLang()] || window.UNISUP_I18N.en;
-    return dict[key] || window.UNISUP_I18N.en[key] || key;
+    const dict = globalThis.UNISUP_I18N[api.getLang()] || globalThis.UNISUP_I18N.en;
+    return dict[key] || globalThis.UNISUP_I18N.en[key] || key;
   }
 
   function el(tag, attrs = {}, children = []) {
@@ -445,7 +445,7 @@
   }
 
   function createLangDropdown({ id, value, compact = false, ariaLabel = "", onChange = null }) {
-    const langs = window.UNISUP_EU_LANGS || [
+    const langs = globalThis.UNISUP_EU_LANGS || [
       { code: "en", label: "EN · English" },
       { code: "fr", label: "FR · Français" },
     ];
@@ -560,7 +560,7 @@
       activeLangDropdown = controller;
 
       const rect = trigger.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceBelow = globalThis.innerHeight - rect.bottom;
       const spaceAbove = rect.top;
       wrap.classList.toggle("open-up", spaceBelow < 290 && spaceAbove > spaceBelow);
       wrap.classList.add("is-open");
@@ -574,7 +574,7 @@
 
       requestAnimationFrame(() => {
         scrollHighlightedIntoView();
-        if (window.matchMedia("(pointer: fine)").matches) {
+        if (globalThis.matchMedia("(pointer: fine)").matches) {
           searchInp.focus({ preventScroll: true });
         }
       });
@@ -678,7 +678,7 @@
   }
 
   function syncThemeControls(mode) {
-    const active = mode || (window.UniSupTheme ? window.UniSupTheme.getTheme() : "light");
+    const active = mode || (globalThis.UniSupTheme ? globalThis.UniSupTheme.getTheme() : "light");
     document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
       const isSelected = btn.dataset.themeChoice === active;
       btn.classList.toggle("active", isSelected);
@@ -723,7 +723,7 @@
   }
 
   function updateHeader() {
-    syncHeaderNavLinks(window.location.pathname || "/");
+    syncHeaderNavLinks(globalThis.location.pathname || "/");
     const lang = api.getLang();
     document.documentElement.lang = lang;
     const drawerLang = document.getElementById("drawer-lang-select");
@@ -748,7 +748,7 @@
     const isAdmin = Boolean(state.user && state.user.role === "admin");
     syncDrawerUserSection(signedIn, isAdmin);
 
-    if (window.UniSupSchool) window.UniSupSchool.syncNav();
+    if (globalThis.UniSupSchool) globalThis.UniSupSchool.syncNav();
     syncThemeControls();
   }
 
@@ -768,7 +768,7 @@
     const scrim = document.getElementById("drawer-scrim");
     const btn = document.getElementById("menu-toggle-btn");
     if (!drawer || !scrim) return;
-    window.clearTimeout(drawerTimer);
+    globalThis.clearTimeout(drawerTimer);
     drawer.hidden = false;
     scrim.hidden = false;
     drawer.querySelectorAll(".drawer-link:not([hidden])").forEach((a, i) => {
@@ -793,8 +793,8 @@
     drawer.classList.remove("open");
     scrim.classList.remove("open");
     if (btn) btn.setAttribute("aria-expanded", "false");
-    window.clearTimeout(drawerTimer);
-    drawerTimer = window.setTimeout(() => {
+    globalThis.clearTimeout(drawerTimer);
+    drawerTimer = globalThis.setTimeout(() => {
       drawer.hidden = true;
       scrim.hidden = true;
     }, 260);
@@ -818,12 +818,12 @@
 
   function navigate(path) {
     // Inside /dev/demo, links to pages the demo covers move between its steps instead
-    if (state.demo && window.UniSupDemo && window.UniSupDemo.handleNavigate(path)) return;
-    if (window.location.pathname !== path) {
-      window.history.pushState({}, "", path);
+    if (state.demo && globalThis.UniSupDemo && globalThis.UniSupDemo.handleNavigate(path)) return;
+    if (globalThis.location.pathname !== path) {
+      globalThis.history.pushState({}, "", path);
     }
     renderRoute();
-    window.scrollTo({ top: 0, behavior: "instant" });
+    globalThis.scrollTo({ top: 0, behavior: "instant" });
   }
 
   async function loadMetadata() {
@@ -1034,8 +1034,8 @@
     root.appendChild(featuresBand);
     root.appendChild(faqBand);
 
-    if (window.UniSupHeroAtlas) {
-      window.UniSupHeroAtlas.mount(hero);
+    if (globalThis.UniSupHeroAtlas) {
+      globalThis.UniSupHeroAtlas.mount(hero);
     }
   }
 
@@ -1116,7 +1116,7 @@
           api.setToken(res.token);
           await refreshSession();
           const hasPrefs = state.preferences && state.preferences.preferences.length > 0;
-          navigate((window.UniSupSchool && window.UniSupSchool.redirectAfterLogin()) || (hasPrefs ? "/account" : "/onboarding"));
+          navigate((globalThis.UniSupSchool && globalThis.UniSupSchool.redirectAfterLogin()) || (hasPrefs ? "/account" : "/onboarding"));
         } catch (err) {
           feedback.appendChild(el("div", { class: "alert alert-error", text: err.message }));
         }
@@ -1488,7 +1488,7 @@
   };
 
   function isPhoneViewport() {
-    return window.matchMedia("(max-width: 767px)").matches;
+    return globalThis.matchMedia("(max-width: 767px)").matches;
   }
 
   function loadOnboardingMode() {
@@ -2800,11 +2800,11 @@
           ]))),
         ]) : null,
         // the official site lives in the "How to apply" block that school.js appends
-        websiteHref && !window.UniSupSchool ? el("a", { class: "uni-modal-link", href: websiteHref, target: "_blank", rel: "noopener noreferrer", text: t("sug_website") }) : null,
+        websiteHref && !globalThis.UniSupSchool ? el("a", { class: "uni-modal-link", href: websiteHref, target: "_blank", rel: "noopener noreferrer", text: t("sug_website") }) : null,
       ].filter(Boolean))
     );
     closeBtn.focus();
-    if (window.UniSupSchool) window.UniSupSchool.decorateUniversityDialog(box.querySelector(".modal-body"), u);
+    if (globalThis.UniSupSchool) globalThis.UniSupSchool.decorateUniversityDialog(box.querySelector(".modal-body"), u);
   }
 
   function createUniModalShell(opener) {
@@ -3122,7 +3122,7 @@
               text: t(key).replace("{detail}", n.code === "distance_bound_country" ? countryNames(n.detail) : (n.detail || "")),
             });
           }),
-          rows.length > 0 && window.UniSupSponsor ? window.UniSupSponsor.slot("matches", lastBody) : null,
+          rows.length > 0 && globalThis.UniSupSponsor ? globalThis.UniSupSponsor.slot("matches", lastBody) : null,
           content,
           rows.length > 0
             ? el("p", { class: "brand-sub", style: "margin-top:12px;", text: `${t("sug_estimate_hint")}. ${t("sug_data_credit")}` })
@@ -3517,7 +3517,7 @@
       swipeCard.classList.add("is-flying");
       swipeCard.style.transform = `translate3d(${sign * 360}px, 16px, 0) rotate(${sign * 18}deg)`;
       swipeCard.style.opacity = "0";
-      window.setTimeout(() => commitSwipe(dir), 170);
+      globalThis.setTimeout(() => commitSwipe(dir), 170);
     }
 
     return { isBusy: () => busy, flyOutAndCommit };
@@ -3568,9 +3568,9 @@
         feedback,
       ]),
     ]));
-    window._obAdvanceHandler = () => driver.flyOutAndCommit("keep");
-    window._obSwipeLeftHandler = () => driver.flyOutAndCommit("pass");
-    window._obSwipeRightHandler = () => driver.flyOutAndCommit("keep");
+    globalThis._obAdvanceHandler = () => driver.flyOutAndCommit("keep");
+    globalThis._obSwipeLeftHandler = () => driver.flyOutAndCommit("pass");
+    globalThis._obSwipeRightHandler = () => driver.flyOutAndCommit("keep");
   }
 
   function onboardingAnimClass(ob, qKey) {
@@ -3583,8 +3583,8 @@
 
   function renderOnboardingListView(root, ctx) {
     const { ob, q, questions, isLast, counterText, modeSwitch, pctLabel, progressFill, feedback, bodyControl, handleAdvance } = ctx;
-    window._obSwipeLeftHandler = null;
-    window._obSwipeRightHandler = null;
+    globalThis._obSwipeLeftHandler = null;
+    globalThis._obSwipeRightHandler = null;
 
     const actionBtn = isLast
       ? el("button", { type: "button", class: "btn btn-green", text: t("onb_see_suggestions"), onClick: handleAdvance })
@@ -3643,7 +3643,7 @@
       ]),
     ]));
     card.dataset.advanceReady = "true";
-    window._obAdvanceHandler = handleAdvance;
+    globalThis._obAdvanceHandler = handleAdvance;
   }
 
   function renderOnboarding(root) {
@@ -4362,7 +4362,7 @@
     if (state.adminTab === "universities") renderAdminUniversities(body);
     else if (state.adminTab === "criteria") renderAdminCriteria(body);
     else if (state.adminTab === "users") renderAdminUsers(body);
-    else if (state.adminTab === "schools" && window.UniSupSchool) window.UniSupSchool.renderAdminSchools(body);
+    else if (state.adminTab === "schools" && globalThis.UniSupSchool) globalThis.UniSupSchool.renderAdminSchools(body);
     else renderAdminOverview(body).catch(logAsyncError);
   }
 
@@ -4398,7 +4398,7 @@
   }
 
   function exploreMode() {
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(globalThis.location.search);
     const m = params.get("mode");
     if (m === "normal" || m === "advanced") return m;
     if (LOOKUP_PARAMS.some((k) => params.has(k))) return "normal";
@@ -4415,7 +4415,7 @@
     const setMode = (next) => {
       if (next === mode) return;
       try { localStorage.setItem(EXPLORE_MODE_KEY, next); } catch (_) { /* storage blocked */ }
-      window.history.replaceState({}, "", explorePath(next === "advanced" ? "mode=advanced" : ""));
+      globalThis.history.replaceState({}, "", explorePath(next === "advanced" ? "mode=advanced" : ""));
       renderRoute();
     };
     const modeBtn = (value, label) => el("button", {
@@ -4589,7 +4589,7 @@
   function renderLookup(root, header) {
     const fr = api.getLang() === "fr";
     const tr = (en, frText) => (fr ? frText : en);
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(globalThis.location.search);
 
     const cityInp = el("input", {
       id: "lk-city",
@@ -4710,7 +4710,7 @@
       if (f.budget !== null) q.set("budget", String(f.budget));
       if (f.sector) q.set("sector", f.sector);
       const qs = q.toString();
-      window.history.replaceState({}, "", explorePath(qs));
+      globalThis.history.replaceState({}, "", explorePath(qs));
     }
 
     function describe(f) {
@@ -4823,7 +4823,7 @@
 
       resultsSlot.appendChild(buildLookupHeadNode(f, res, describe(f), sortSel, wishlistLink));
       appendLookupNotices(resultsSlot, f, res, widened);
-      if (all.length && window.UniSupSponsor) resultsSlot.appendChild(window.UniSupSponsor.slot("explore", body));
+      if (all.length && globalThis.UniSupSponsor) resultsSlot.appendChild(globalThis.UniSupSponsor.slot("explore", body));
 
       const list = el("ol", { class: "lookup-list" });
       const mapEl = el("div", { class: "lookup-map", role: "region", "aria-label": tr("Map of the results", "Carte des résultats") });
@@ -5809,7 +5809,7 @@
       renderFilterGroups() { renderExploreFilterGroupsToHost(ctx); },
       scheduleSearch(delay = 220) {
         clearTimeout(ctx.searchTimer);
-        ctx.searchTimer = window.setTimeout(() => { ctx.runSearch().catch(logAsyncError); }, delay);
+        ctx.searchTimer = globalThis.setTimeout(() => { ctx.runSearch().catch(logAsyncError); }, delay);
       },
       runSearch() { return executeExploreSearch(ctx); },
     };
@@ -5958,11 +5958,11 @@
             body: JSON.stringify({ prompt: promptInp.value.trim(), target_career: careerInp.value.trim() }),
           });
           out.appendChild(tutorResultPanel(res, 20));
-          if (window.UniSupSponsor) {
+          if (globalThis.UniSupSponsor) {
             // the student's last matches search if there is one, otherwise their home country
             const home = state.user && state.user.home_country;
             const search = state.onboarding.lastSearchBody || (home ? { country_codes: [home] } : {});
-            out.appendChild(window.UniSupSponsor.slot("tutor", search));
+            out.appendChild(globalThis.UniSupSponsor.slot("tutor", search));
           }
         } catch (err) {
           out.appendChild(el("div", { class: "alert alert-error", text: err.message }));
@@ -5996,13 +5996,13 @@
 
   function renderRoute() {
     closeOpenLangDropdown();
-    if (window.UniSupHeroAtlas) window.UniSupHeroAtlas.destroy();
-    if (window.UniSupMotion) window.UniSupMotion.destroy();
+    if (globalThis.UniSupHeroAtlas) globalThis.UniSupHeroAtlas.destroy();
+    if (globalThis.UniSupMotion) globalThis.UniSupMotion.destroy();
     updateHeader();
     const root = document.getElementById("main-content");
     root.innerHTML = "";
-    const path = window.location.pathname || "/";
-    const pageKey = `${path}|${new URLSearchParams(window.location.search).get("step") || ""}`;
+    const path = globalThis.location.pathname || "/";
+    const pageKey = `${path}|${new URLSearchParams(globalThis.location.search).get("step") || ""}`;
     root.classList.toggle("page-enter", pageKey !== lastPageKey);
     lastPageKey = pageKey;
     if (path === "/login") renderLogin(root);
@@ -6012,15 +6012,15 @@
     else if (path === "/admin") renderAdmin(root);
     else if (path === "/explore") renderExplore(root);
     else if (path === "/lookup") {
-      window.history.replaceState({}, "", `/explore${window.location.search || "?mode=normal"}`);
+      globalThis.history.replaceState({}, "", `/explore${globalThis.location.search || "?mode=normal"}`);
       renderExplore(root);
     }
     else if (path === "/wishlist") renderWishlist(root);
     else if (path === "/tutor") renderTutor(root);
-    else if (window.UniSupRoutes && window.UniSupRoutes[path]) window.UniSupRoutes[path](root);
+    else if (globalThis.UniSupRoutes && globalThis.UniSupRoutes[path]) globalThis.UniSupRoutes[path](root);
     else renderLanding(root);
 
-    if (window.UniSupMotion) window.UniSupMotion.observe(root);
+    if (globalThis.UniSupMotion) globalThis.UniSupMotion.observe(root);
   }
 
   function bindDrawerSwipeClose(drawer) {
@@ -6063,19 +6063,19 @@
     const tag = document.activeElement?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 
-    if (e.key === "ArrowLeft" && typeof window._obSwipeLeftHandler === "function") {
+    if (e.key === "ArrowLeft" && typeof globalThis._obSwipeLeftHandler === "function") {
       e.preventDefault();
-      window._obSwipeLeftHandler();
+      globalThis._obSwipeLeftHandler();
       return;
     }
-    if (e.key === "ArrowRight" && typeof window._obSwipeRightHandler === "function") {
+    if (e.key === "ArrowRight" && typeof globalThis._obSwipeRightHandler === "function") {
       e.preventDefault();
-      window._obSwipeRightHandler();
+      globalThis._obSwipeRightHandler();
       return;
     }
-    if (e.key === "Enter" && !e.defaultPrevented && tag !== "BUTTON" && tag !== "A" && typeof window._obAdvanceHandler === "function") {
+    if (e.key === "Enter" && !e.defaultPrevented && tag !== "BUTTON" && tag !== "A" && typeof globalThis._obAdvanceHandler === "function") {
       e.preventDefault();
-      window._obAdvanceHandler();
+      globalThis._obAdvanceHandler();
     }
   }
 
@@ -6084,7 +6084,7 @@
       closeActiveOverlays();
       return;
     }
-    const onQuestions = window.location.pathname === "/onboarding" || (state.demo && state.demo.step === "onboarding");
+    const onQuestions = globalThis.location.pathname === "/onboarding" || (state.demo && state.demo.step === "onboarding");
     if (onQuestions && !state.onboarding.done) handleOnboardingKeyShortcut(e);
   }
 
@@ -6137,14 +6137,14 @@
     document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const mode = btn.dataset.themeChoice;
-        if (window.UniSupTheme) window.UniSupTheme.setTheme(mode);
+        if (globalThis.UniSupTheme) globalThis.UniSupTheme.setTheme(mode);
         else document.documentElement.dataset.theme = mode;
         syncThemeControls(mode);
       });
     });
-    if (window.UniSupTheme) {
-      window.UniSupTheme.onChange(syncThemeControls);
-      syncThemeControls(window.UniSupTheme.getTheme());
+    if (globalThis.UniSupTheme) {
+      globalThis.UniSupTheme.onChange(syncThemeControls);
+      syncThemeControls(globalThis.UniSupTheme.getTheme());
     }
   }
 
@@ -6153,11 +6153,11 @@
     document.addEventListener("pointerdown", handleGlobalPointerDown);
     document.addEventListener("keydown", handleGlobalKeydown);
     bindGlobalThemeButtons();
-    window.addEventListener("popstate", renderRoute);
-    const phoneMq = window.matchMedia("(max-width: 767px)");
+    globalThis.addEventListener("popstate", renderRoute);
+    const phoneMq = globalThis.matchMedia("(max-width: 767px)");
     if (phoneMq.addEventListener) {
       phoneMq.addEventListener("change", () => {
-        if (window.location.pathname === "/onboarding" && !state.onboarding.done) renderRoute();
+        if (globalThis.location.pathname === "/onboarding" && !state.onboarding.done) renderRoute();
       });
     }
     try {
@@ -6176,13 +6176,13 @@
     const doc = document.documentElement;
     if (!doc.classList.contains("app-loading")) return;
     const font = document.fonts && document.fonts.load ? document.fonts.load('800 16px "Archivo"').catch(() => null) : null;
-    Promise.race([font, new Promise((resolve) => window.setTimeout(resolve, 1200))])
+    Promise.race([font, new Promise((resolve) => globalThis.setTimeout(resolve, 1200))])
       .then(() => {
-        window.requestAnimationFrame(() => doc.classList.remove("app-loading"));
+        globalThis.requestAnimationFrame(() => doc.classList.remove("app-loading"));
       })
       .catch((err) => {
         console.warn(err);
-        window.requestAnimationFrame(() => doc.classList.remove("app-loading"));
+        globalThis.requestAnimationFrame(() => doc.classList.remove("app-loading"));
       });
   }
 
@@ -6199,13 +6199,13 @@
           el("h1", { style: "font-size:28px; margin:8px 0 12px;", text: "The page could not load" }),
           el("p", { text: String((err && err.message) || err) }),
           el("p", { class: "brand-sub", style: "margin:10px 0 16px;", text: "Check that the server is running (python3 -m project.server) and reload." }),
-          el("button", { type: "button", class: "btn btn-primary", text: "Reload", onClick: () => window.location.reload() }),
+          el("button", { type: "button", class: "btn btn-primary", text: "Reload", onClick: () => globalThis.location.reload() }),
         ]),
       ])
     );
   }
 
-  window.UniSupApp = {
+  globalThis.UniSupApp = {
     api, el, t, state, navigate,
     renderRoute, renderOnboarding, renderExplore, renderTutor, renderAccount,
     openUniversityModal, resetOnboarding, refreshSession, completeOnboarding,
