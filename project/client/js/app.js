@@ -4325,7 +4325,7 @@
   }
 
   function renderAdmin(root) {
-    if (!state.user || state.user.role !== "admin") {
+    if (state.user?.role !== "admin") {
       root.appendChild(el("section", { class: "page-section container" }, [
         el("div", { class: "panel", style: "max-width:560px; margin:0 auto;" }, [
           el("div", { class: "kicker", text: t("adm_kicker") }),
@@ -4994,7 +4994,7 @@
 
   function buildExploreCriterionControl(c, saved, syncImportance, scheduleSearch) {
     if (c.value_type === "boolean") {
-      const hasBool = saved && saved.target_bool !== null && saved.target_bool !== undefined;
+      const hasBool = saved?.target_bool !== null && saved?.target_bool !== undefined;
       const start = hasBool ? String(Boolean(saved.target_bool)) : "";
       return buildExploreSegmentedChoice(
         [["", trLang("Any", "Peu importe")], ["true", trLang("Yes", "Oui")], ["false", trLang("No", "Non")]],
@@ -5018,7 +5018,7 @@
       inputmode: "decimal",
       "aria-label": c.unit ? `${c.name} (${c.unit})` : c.name,
       placeholder: trLang("Any", "Peu importe"),
-      value: saved && saved.target_num !== null && saved.target_num !== undefined ? saved.target_num : "",
+      value: saved?.target_num ?? "",
     });
     numInp.addEventListener("input", () => syncImportance(numInp.value.trim()));
     numInp.addEventListener("change", () => scheduleSearch(0));
@@ -5097,7 +5097,7 @@
     const singlePicked = cur ? [cur] : [];
     const picked = q.multi ? multiPicked : singlePicked;
     if (picked.length === 0) return trLang("Any", "Peu importe");
-    const first = (q.options.find((o) => o.value === picked[0]) || {}).label || picked[0];
+    const first = q.options.find((o) => o.value === picked[0])?.label || picked[0];
     const rawLabel = String(first);
     const parenIdx = rawLabel.indexOf("(");
     const short = parenIdx >= 0 && rawLabel.trimEnd().endsWith(")")
