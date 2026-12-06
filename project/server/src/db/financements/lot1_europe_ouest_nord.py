@@ -14,6 +14,7 @@ _TYPE_SOCIAL = "Bourse sur critères sociaux"
 _TYPE_MOBILITY = "Mobilité"
 _TYPE_WAIVER = "Exonération de frais"
 _LEVEL_INST = "Établissement"
+_LEVEL_EURO = "Européen"
 _COUNTRY_NL = "Pays-Bas"
 _COUNTRY_SE = "Suède"
 
@@ -79,7 +80,7 @@ def seed_lot1() -> None:
             (_NAT_AID, "National", "Bourse sur critères sociaux (CROUS)", _TYPE_SOCIAL, "1 454 € à 6 335 € / an (échelons 0bis à 7)", "Ressources du foyer fiscal, âge < 28 ans, assiduité ; ouvert aux citoyens UE sous conditions de résidence/emploi", "Oui", "https://www.etudiant.gouv.fr", DATE_MAJ),
             (_NAT_AID, "National", "Aide à la Mobilité Internationale (AMI)", _TYPE_MOBILITY, "400 € / mois (2 à 9 mois)", "Boursier CROUS en mobilité d'études ou de stage à l'étranger", "Oui", "https://www.etudiant.gouv.fr", DATE_MAJ),
             (_NAT_AID, "National", "Bourse France Excellence Eiffel", _TYPE_MERIT, "1 181 € / mois (Master) ou 1 800 € / mois (Doctorat)", "Étudiants étrangers d'excellence (Master <= 27 ans, Doctorat <= 32 ans), candidature portée par l'établissement", "Non", "https://www.campusfrance.org/fr/le-programme-de-bourses-france-excellence-eiffel", DATE_MAJ),
-            ("Sorbonne Université", "Européen", "Erasmus+ Mobilité Études & Stages", _TYPE_MOBILITY, "250 € à 600 € / mois selon pays d'accueil", "Inscription en cursus diplômant à Sorbonne Université, mobilité 2 à 12 mois en Europe", "Oui", "https://www.sorbonne-universite.fr", DATE_MAJ),
+            ("Sorbonne Université", _LEVEL_EURO, "Erasmus+ Mobilité Études & Stages", _TYPE_MOBILITY, "250 € à 600 € / mois selon pays d'accueil", "Inscription en cursus diplômant à Sorbonne Université, mobilité 2 à 12 mois en Europe", "Oui", "https://www.sorbonne-universite.fr", DATE_MAJ),
             ("Université Paris-Saclay", _LEVEL_INST, "Bourse Internationale de Master Paris-Saclay (IDEX)", _TYPE_MERIT, "10 000 € / an (+ jusqu'à 1 000 € frais de voyage)", "Étudiants internationaux admis en Master à Paris-Saclay sur critères d'excellence académique", "Non", "https://www.universite-paris-saclay.fr", DATE_MAJ),
             ("École Polytechnique (IP Paris)", _LEVEL_INST, "Bourses d'excellence & exonération de frais IP Paris", _TYPE_WAIVER, None, "Attribution sur critères sociaux et/ou d'excellence académique pour les cycles Ingénieur, Bachelor et Master", "Partiel", "https://www.polytechnique.edu", DATE_MAJ),
             ("INSA Lyon", _LEVEL_INST, "Formation d'ingénieur par apprentissage (Alternance)", "Alternance", "Exonération des frais de scolarité + salaire (% du SMIC)", "Contrat d'apprentissage avec une entreprise partenaire en France", "Partiel", "https://www.insa-lyon.fr", DATE_MAJ),
@@ -89,16 +90,16 @@ def seed_lot1() -> None:
             (_NAT_AID, "National", "BAföG (Aide fédérale à la formation)", _TYPE_SOCIAL, "Jusqu'à 992 € / mois (50% bourse, 50% prêt sans intérêt)", "Citoyens allemands ou citoyens UE résidant durablement en Allemagne, selon revenus", "Partiel", "https://www.bafög.de", DATE_MAJ),
             (_NAT_AID, "National", "Deutschlandstipendium", _TYPE_MERIT, "300 € / mois (3 600 € / an)", "Excellence académique et engagement sociétal, toutes nationalités", "Oui", "https://www.deutschlandstipendium.de", DATE_MAJ),
             ("Technical University of Munich (TUM)", _LEVEL_INST, "TUM Tuition Fee Waivers & Scholarships (Non-EU)", _TYPE_WAIVER, "Exonération partielle ou totale des frais hors-UE", "Étudiants hors-UE soumis aux frais de scolarité TUM, sur critères de mérite ou sociaux", "Partiel", "https://www.tum.de/en/studies/fees", DATE_MAJ),
-            ("RWTH Aachen University", "Européen", "Erasmus+ Mobilité Études & Stages (RWTH)", _TYPE_MOBILITY, "300 € à 600 € / mois", "Étudiants inscrits à RWTH Aachen effectuant une mobilité en Europe", "Oui", "https://www.rwth-aachen.de", DATE_MAJ),
+            ("RWTH Aachen University", _LEVEL_EURO, "Erasmus+ Mobilité Études & Stages (RWTH)", _TYPE_MOBILITY, "300 € à 600 € / mois", "Étudiants inscrits à RWTH Aachen effectuant une mobilité en Europe", "Oui", "https://www.rwth-aachen.de", DATE_MAJ),
             ("Karlsruhe Institute of Technology (KIT)", _LEVEL_INST, "Statut HiWi (Studentische Hilfskraft / Assistant)", "Alternance", None, "Étudiants inscrits au KIT recrutés comme assistants de recherche ou d'enseignement", "Oui", "https://www.kit.edu", DATE_MAJ),
-            ("Technical University of Berlin (TU Berlin)", "Européen", "Erasmus Mundus Joint Masters (EMJM) éligibilité", _TYPE_MOBILITY, "1 400 € / mois (bourse EMJM complète)", "Candidature directe aux masters conjoints Erasmus Mundus hébergés ou partenaires", "Non", "https://www.tu.berlin", DATE_MAJ),
+            ("Technical University of Berlin (TU Berlin)", _LEVEL_EURO, "Erasmus Mundus Joint Masters (EMJM) éligibilité", _TYPE_MOBILITY, "1 400 € / mois (bourse EMJM complète)", "Candidature directe aux masters conjoints Erasmus Mundus hébergés ou partenaires", "Non", "https://www.tu.berlin", DATE_MAJ),
 
             # --- PAYS-BAS ---
             (_NAT_AID, "National", "NL Scholarship (ex-Holland Scholarship)", _TYPE_MERIT, "5 000 € (versés la première année)", "Étudiants hors-EEE admis en Bachelor ou Master aux Pays-Bas", "Partiel", "https://www.studyinnl.org/finances/nl-scholarship", DATE_MAJ),
             (_NAT_AID, "National", "DUO Student Finance (Prêt & bourse UE/EEE)", "Prêt garanti", None, "Étudiants UE/EEE travaillant aux Pays-Bas (>= 32h/mois) ou résidant depuis >= 5 ans", "Partiel", "https://duo.nl/particulier/student-finance/", DATE_MAJ),
             ("Delft University of Technology (TU Delft)", _LEVEL_INST, "Justus & Louise van Effen Excellence Scholarship", _TYPE_MERIT, "Exonération complète des frais + allocation de vie", "Étudiants internationaux d'excellence admis en MSc à TU Delft", "Non", "https://www.tudelft.nl/en/education/practical-matters/scholarships", DATE_MAJ),
             ("Eindhoven University of Technology (TU/e)", _LEVEL_INST, "Amandus H. Lundqvist Scholarship Program (ALSP)", _TYPE_MERIT, "Exonération frais de scolarité + 5 000 € / an", "Étudiants internationaux top 5% admis en Master à TU/e", "Non", "https://www.tue.nl", DATE_MAJ),
-            ("University of Amsterdam (UvA)", "Européen", "Erasmus+ Mobilité (UvA)", _TYPE_MOBILITY, "250 € à 600 € / mois", "Étudiants inscrits à l'UvA en mobilité d'études ou de stage en Europe", "Oui", "https://www.uva.nl", DATE_MAJ),
+            ("University of Amsterdam (UvA)", _LEVEL_EURO, "Erasmus+ Mobilité (UvA)", _TYPE_MOBILITY, "250 € à 600 € / mois", "Étudiants inscrits à l'UvA en mobilité d'études ou de stage en Europe", "Oui", "https://www.uva.nl", DATE_MAJ),
 
             # --- SUÈDE ---
             (_NAT_AID, "National", "CSN Student Aid (Bourse + Prêt d'État)", "Prêt garanti", None, "Citoyens suédois ou UE/EEE ayant un droit de séjour permanent ou un emploi en Suède", "Partiel", "https://www.csn.se", DATE_MAJ),
