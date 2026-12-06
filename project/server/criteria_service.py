@@ -71,6 +71,44 @@ def list_criteria_grouped(conn: sqlite3.Connection, lang: str) -> list[dict[str,
     ]
 
 
+def _parse_higher_is_better(raw_hib: Any) -> Optional[int]:
+    if isinstance(raw_hib, bool):
+        return None
+    try:
+        val = int(raw_hib)
+    except (ValueError, TypeError):
+        return None
+    return val if val in (-1, 0, 1) else None
+
+
+def _parse_enum_options(raw_opts: Any) -> Optional[list[str]]:
+    if raw_opts is None:
+        return []
+    if isinstance(raw_opts, list) and len(raw_opts) <= 50 and all(isinstance(o, str) and len(o) <= 64 for o in raw_opts):
+        return raw_opts
+    return None
+
+
+def _parse_criterion_params(
+    payload: Mapping[str, Any], lang: str
+) -> tuple[Optional[tuple[Optional[float], Optional[float], float, int, list[str]]], Optional[tuple[int, dict[str, Any]]]]:
+    err = (400, {"error": msg("invalid_criterion", lang)})
+    min_val = _parse_finite_float(payload.get("min_val"))
+    max_val = _parse_finite_float(payload.get("max_val"))
+    if (payload.get("min_val") is not None and min_val is None) or (payload.get("max_val") is not None and max_val is None):
+        return None, err
+    if min_val is not None and max_val is not None and min_val > max_val:
+        return None, err
+
+    default_weight = _parse_finite_float(payload.get("default_weight", 1.0))
+    higher_is_better = _parse_higher_is_better(payload.get("higher_is_better", 0))
+    enum_opts = _parse_enum_options(payload.get("enum_options"))
+    if default_weight is None or not (0.0 <= default_weight <= 100.0) or higher_is_better is None or enum_opts is None:
+        return None, err
+
+    return (min_val, max_val, default_weight, higher_is_better, enum_opts), None
+
+
 def create_criterion(
     conn: sqlite3.Connection,
     payload: Mapping[str, Any],
@@ -88,36 +126,10 @@ def create_criterion(
     if value_type not in ("numeric", "boolean", "enum", "text"):
         return 400, {"error": msg("invalid_criterion", lang)}
 
-    min_val = _parse_finite_float(payload.get("min_val"))
-    if payload.get("min_val") is not None and min_val is None:
-        return 400, {"error": msg("invalid_criterion", lang)}
-    max_val = _parse_finite_float(payload.get("max_val"))
-    if payload.get("max_val") is not None and max_val is None:
-        return 400, {"error": msg("invalid_criterion", lang)}
-    if min_val is not None and max_val is not None and min_val > max_val:
-        return 400, {"error": msg("invalid_criterion", lang)}
-
-    default_weight = _parse_finite_float(payload.get("default_weight", 1.0))
-    if default_weight is None or default_weight < 0 or default_weight > 100.0:
-        return 400, {"error": msg("invalid_criterion", lang)}
-
-    raw_hib = payload.get("higher_is_better", 0)
-    if isinstance(raw_hib, bool):
-        return 400, {"error": msg("invalid_criterion", lang)}
-    try:
-        higher_is_better = int(raw_hib)
-    except (ValueError, TypeError):
-        return 400, {"error": msg("invalid_criterion", lang)}
-    if higher_is_better not in (-1, 0, 1):
-        return 400, {"error": msg("invalid_criterion", lang)}
-
-    raw_opts = payload.get("enum_options")
-    if raw_opts is None:
-        enum_opts: list[str] = []
-    elif isinstance(raw_opts, list) and len(raw_opts) <= 50 and all(isinstance(o, str) and len(o) <= 64 for o in raw_opts):
-        enum_opts = raw_opts
-    else:
-        return 400, {"error": msg("invalid_criterion", lang)}
+    parsed, err = _parse_criterion_params(payload, lang)
+    if err or parsed is None:
+        return err or (400, {"error": msg("invalid_criterion", lang)})
+    min_val, max_val, default_weight, higher_is_better, enum_opts = parsed
 
     group_row = conn.execute(
         "SELECT id FROM criteria_groups WHERE code = ?", (group_code,)
@@ -221,6 +233,141 @@ def get_user_preferences(conn: sqlite3.Connection, user_id: int) -> dict[str, An
     }
 
 
+_THRESHOLD_KEYS = ("grade_avg", "budget_max_eur", "home_city", "home_country", "onboarding_answers")
+
+
+def _parse_bounded_float(value: Any, *, min_val: float, max_val: Optional[float] = None) -> tuple[bool, Optional[float]]:
+    if value is None:
+        return True, None
+    parsed = _parse_finite_float(value)
+    if parsed is None or parsed < min_val or (max_val is not None and parsed > max_val):
+        return False, None
+    return True, parsed
+
+
+def _save_user_thresholds(
+    conn: sqlite3.Connection, user_id: int, payload: Mapping[str, Any], lang: str
+) -> Optional[tuple[int, dict[str, Any]]]:
+    if not any(k in payload for k in _THRESHOLD_KEYS):
+        return None
+    ok_g, parsed_grade = _parse_bounded_float(payload.get("grade_avg"), min_val=0.0, max_val=20.0)
+    ok_b, parsed_budget = _parse_bounded_float(payload.get("budget_max_eur"), min_val=0.0)
+    if not ok_g or not ok_b:
+        return 400, {"error": msg("bad_request", lang)}
+
+    home_city = payload.get("home_city")
+    clean_city = str(home_city).strip() if home_city is not None else None
+    if clean_city is not None and len(clean_city) > MAX_CITY_LENGTH:
+        return 400, {"error": msg("bad_request", lang)}
+
+    ob_raw = payload.get("onboarding_answers")
+    ob_json = None
+    if ob_raw is not None:
+        if not isinstance(ob_raw, dict):
+            return 400, {"error": msg("bad_request", lang)}
+        ob_json = json.dumps(ob_raw, ensure_ascii=False)
+        if len(ob_json.encode("utf-8")) > MAX_ONBOARDING_JSON_BYTES:
+            return 400, {"error": msg("bad_request", lang)}
+
+    home_country = payload.get("home_country")
+    conn.execute(
+        """
+        UPDATE users
+        SET grade_avg = COALESCE(?, grade_avg),
+            budget_max_eur = COALESCE(?, budget_max_eur),
+            home_city = COALESCE(?, home_city),
+            home_country = COALESCE(?, home_country),
+            onboarding_answers_json = COALESCE(?, onboarding_answers_json)
+        WHERE id = ?
+        """,
+        (
+            parsed_grade,
+            parsed_budget,
+            clean_city,
+            normalize_country(home_country) if home_country is not None else None,
+            ob_json,
+            user_id,
+        ),
+    )
+    return None
+
+
+def _parse_preference_row(
+    user_id: int,
+    pref: Mapping[str, Any],
+    code_map: dict[str, int],
+    valid_ids: set[int],
+) -> tuple[str, Optional[tuple[Any, ...]]]:
+    raw_crit_id = pref.get("criterion_id") or code_map.get(pref.get("code"))
+    if not raw_crit_id:
+        return "skip", None
+    try:
+        crit_id = int(raw_crit_id)
+    except (ValueError, TypeError):
+        return "error", None
+    if crit_id not in valid_ids:
+        return "skip", None
+
+    ok_t, t_num = _parse_bounded_float(pref.get("target_num"), min_val=-math.inf)
+    ok_w, weight = _parse_bounded_float(pref.get("weight", 1.0), min_val=0.0, max_val=100.0)
+    ok_min, min_b = _parse_bounded_float(pref.get("min_bound"), min_val=-math.inf)
+    ok_max, max_b = _parse_bounded_float(pref.get("max_bound"), min_val=-math.inf)
+    if not (ok_t and ok_w and ok_min and ok_max) or weight is None:
+        return "error", None
+
+    raw_txt = pref.get("target_text")
+    if raw_txt is not None and not isinstance(raw_txt, str):
+        return "error", None
+    t_bool = pref.get("target_bool")
+    t_text = raw_txt.strip()[:120] if isinstance(raw_txt, str) else None
+    return "ok", (
+        user_id,
+        crit_id,
+        t_num,
+        None if t_bool is None else int(bool(t_bool)),
+        t_text,
+        weight,
+        min_b,
+        max_b,
+    )
+
+
+def _save_preference_items(
+    conn: sqlite3.Connection, user_id: int, prefs: Any, lang: str
+) -> Optional[tuple[int, dict[str, Any]]]:
+    if not isinstance(prefs, list) or len(prefs) > 200 or any(not isinstance(p, Mapping) for p in prefs):
+        return 400, {"error": msg("bad_request", lang)}
+    code_map = {
+        r["code"]: r["id"]
+        for r in conn.execute("SELECT id, code FROM criteria_definitions").fetchall()
+    }
+    valid_ids = set(code_map.values())
+    conn.execute("DELETE FROM user_preferences WHERE user_id = ?", (user_id,))
+    for pref in prefs:
+        status, row = _parse_preference_row(user_id, pref, code_map, valid_ids)
+        if status == "error":
+            return 400, {"error": msg("bad_request", lang)}
+        if status != "ok" or row is None:
+            continue
+        conn.execute(
+            """
+            INSERT INTO user_preferences
+                (user_id, criterion_id, target_num, target_bool, target_text,
+                 weight, min_bound, max_bound)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, criterion_id) DO UPDATE SET
+                target_num = excluded.target_num,
+                target_bool = excluded.target_bool,
+                target_text = excluded.target_text,
+                weight = excluded.weight,
+                min_bound = excluded.min_bound,
+                max_bound = excluded.max_bound
+            """,
+            row,
+        )
+    return None
+
+
 def save_user_preferences(
     conn: sqlite3.Connection,
     user_id: int,
@@ -228,126 +375,15 @@ def save_user_preferences(
     lang: str,
 ) -> tuple[int, dict[str, Any]]:
     """Save user profile thresholds and dynamic criteria weights/targets."""
-    if (
-        "grade_avg" in payload
-        or "budget_max_eur" in payload
-        or "home_city" in payload
-        or "home_country" in payload
-        or "onboarding_answers" in payload
-    ):
-        grade_val = payload.get("grade_avg")
-        budget_val = payload.get("budget_max_eur")
-        parsed_grade = None
-        parsed_budget = None
-        if grade_val is not None:
-            parsed_grade = _parse_finite_float(grade_val)
-            if parsed_grade is None or not (0.0 <= parsed_grade <= 20.0):
-                return 400, {"error": msg("bad_request", lang)}
-        if budget_val is not None:
-            parsed_budget = _parse_finite_float(budget_val)
-            if parsed_budget is None or parsed_budget < 0.0:
-                return 400, {"error": msg("bad_request", lang)}
-
-        home_city = payload.get("home_city")
-        clean_city = None
-        if home_city is not None:
-            clean_city = str(home_city).strip()
-            if len(clean_city) > MAX_CITY_LENGTH:
-                return 400, {"error": msg("bad_request", lang)}
-        home_country = payload.get("home_country")
-        ob_raw = payload.get("onboarding_answers")
-        ob_json = None
-        if ob_raw is not None:
-            if not isinstance(ob_raw, dict):
-                return 400, {"error": msg("bad_request", lang)}
-            ob_json = json.dumps(ob_raw, ensure_ascii=False)
-            if len(ob_json.encode("utf-8")) > MAX_ONBOARDING_JSON_BYTES:
-                return 400, {"error": msg("bad_request", lang)}
-        conn.execute(
-            """
-            UPDATE users
-            SET grade_avg = COALESCE(?, grade_avg),
-                budget_max_eur = COALESCE(?, budget_max_eur),
-                home_city = COALESCE(?, home_city),
-                home_country = COALESCE(?, home_country),
-                onboarding_answers_json = COALESCE(?, onboarding_answers_json)
-            WHERE id = ?
-            """,
-            (
-                parsed_grade,
-                parsed_budget,
-                clean_city,
-                normalize_country(home_country) if home_country is not None else None,
-                ob_json,
-                user_id,
-            ),
-        )
+    err = _save_user_thresholds(conn, user_id, payload, lang)
+    if err:
+        return err
 
     prefs = payload.get("preferences")
     if prefs is not None:
-        if not isinstance(prefs, list) or len(prefs) > 200:
-            return 400, {"error": msg("bad_request", lang)}
-        for pref in prefs:
-            if not isinstance(pref, Mapping):
-                return 400, {"error": msg("bad_request", lang)}
-        code_map = {
-            r["code"]: r["id"]
-            for r in conn.execute("SELECT id, code FROM criteria_definitions").fetchall()
-        }
-        valid_ids = set(code_map.values())
-        conn.execute("DELETE FROM user_preferences WHERE user_id = ?", (user_id,))
-        for pref in prefs:
-            raw_crit_id = pref.get("criterion_id") or code_map.get(pref.get("code"))
-            if not raw_crit_id:
-                continue
-            try:
-                crit_id = int(raw_crit_id)
-            except (ValueError, TypeError):
-                return 400, {"error": msg("bad_request", lang)}
-            if crit_id not in valid_ids:
-                continue
-            t_num = _parse_finite_float(pref.get("target_num"))
-            if pref.get("target_num") is not None and t_num is None:
-                return 400, {"error": msg("bad_request", lang)}
-            weight = _parse_finite_float(pref.get("weight", 1.0))
-            if weight is None or weight < 0 or weight > 100.0:
-                return 400, {"error": msg("bad_request", lang)}
-            min_b = _parse_finite_float(pref.get("min_bound"))
-            if pref.get("min_bound") is not None and min_b is None:
-                return 400, {"error": msg("bad_request", lang)}
-            max_b = _parse_finite_float(pref.get("max_bound"))
-            if pref.get("max_bound") is not None and max_b is None:
-                return 400, {"error": msg("bad_request", lang)}
-            t_bool = pref.get("target_bool")
-            raw_txt = pref.get("target_text")
-            if raw_txt is not None and not isinstance(raw_txt, str):
-                return 400, {"error": msg("bad_request", lang)}
-            t_text = raw_txt.strip()[:120] if isinstance(raw_txt, str) else None
-            conn.execute(
-                """
-                INSERT INTO user_preferences
-                    (user_id, criterion_id, target_num, target_bool, target_text,
-                     weight, min_bound, max_bound)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(user_id, criterion_id) DO UPDATE SET
-                    target_num = excluded.target_num,
-                    target_bool = excluded.target_bool,
-                    target_text = excluded.target_text,
-                    weight = excluded.weight,
-                    min_bound = excluded.min_bound,
-                    max_bound = excluded.max_bound
-                """,
-                (
-                    user_id,
-                    crit_id,
-                    t_num,
-                    None if t_bool is None else int(bool(t_bool)),
-                    t_text,
-                    weight,
-                    min_b,
-                    max_b,
-                ),
-            )
+        err = _save_preference_items(conn, user_id, prefs, lang)
+        if err:
+            return err
 
     conn.commit()
     return 200, {

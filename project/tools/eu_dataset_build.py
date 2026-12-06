@@ -281,6 +281,71 @@ def _year(iso: str) -> Optional[int]:
     return int(m.group(1)) if m else None
 
 
+def _parse_wd_students(wd: Optional[dict[str, str]]) -> Optional[int]:
+    if not wd or not wd.get("students"):
+        return None
+    try:
+        return int(float(wd["students"]))
+    except ValueError:
+        return None
+
+
+def _build_single_record(
+    rec: dict[str, Any],
+    wikidata: dict[str, dict[str, str]],
+    field_groups: Optional[dict[str, list[list[Any]]]],
+    stats: Counter,
+) -> Optional[tuple[bool, dict[str, Any]]]:
+    stats["input"] += 1
+    if rec.get("status") != "active":
+        stats["drop_inactive"] += 1
+        return None
+    if rec["cc"] not in COUNTRIES or rec.get("lat") is None or rec.get("lon") is None:
+        stats["drop_no_geo_or_country"] += 1
+        return None
+    wd = wikidata.get(rec["wd"]) if rec.get("wd") else None
+    if wd and wd.get("dissolved"):
+        stats["drop_dissolved"] += 1
+        return None
+    classes = _wd_classes(wd)
+    folded = fold(rec["name"])
+    teaching = is_teaching_institution(folded, classes, rec["works"])
+    if not teaching:
+        stats["drop_not_teaching"] += 1
+    is_public = infer_sector(folded, classes, rec["cc"])
+    category = classify_category(folded, classes, is_public)
+    if category == "private_university" and is_public is None:
+        is_public = False
+    name_en = _english_name(rec, wd)
+    groups = (field_groups or {}).get(rec["oa"])
+    built = {
+        "id": rec["oa"],
+        "ror": rec["ror"],
+        "wikidata": rec["wd"],
+        "name": rec["name"],
+        "name_en": name_en,
+        "name_fr": _french_name(rec, wd, name_en),
+        "acronyms": rec["acr"],
+        "country": rec["cc"],
+        "city": rec["city"],
+        "region": rec["region"],
+        "lat": round(float(rec["lat"]), 5),
+        "lon": round(float(rec["lon"]), 5),
+        "website": rec["url"],
+        "works": rec["works"],
+        "cited_by": rec["cites"],
+        "students": _parse_wd_students(wd),
+        "founded": _year(wd.get("inception", "")) if wd else None,
+        "is_public": is_public,
+        "sector_known": bool(classes) and (is_public is not None),
+        "category": category,
+        "fields": field_affinity(groups if groups else rec["topics"]),
+    }
+    if teaching:
+        stats[f"cat_{category}"] += 1
+    return teaching, built
+
+
 def build_records(
     openalex: list[dict[str, Any]],
     wikidata: dict[str, dict[str, str]],
@@ -291,60 +356,10 @@ def build_records(
     kept: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
     for rec in openalex:
-        stats["input"] += 1
-        if rec.get("status") != "active":
-            stats["drop_inactive"] += 1
-            continue
-        if rec["cc"] not in COUNTRIES or rec.get("lat") is None or rec.get("lon") is None:
-            stats["drop_no_geo_or_country"] += 1
-            continue
-        wd = wikidata.get(rec["wd"]) if rec.get("wd") else None
-        if wd and wd.get("dissolved"):
-            stats["drop_dissolved"] += 1
-            continue
-        classes = _wd_classes(wd)
-        folded = fold(rec["name"])
-        teaching = is_teaching_institution(folded, classes, rec["works"])
-        if not teaching:
-            stats["drop_not_teaching"] += 1
-        is_public = infer_sector(folded, classes, rec["cc"])
-        category = classify_category(folded, classes, is_public)
-        if category == "private_university" and is_public is None:
-            is_public = False
-        name_en = _english_name(rec, wd)
-        students = None
-        if wd and wd.get("students"):
-            try:
-                students = int(float(wd["students"]))
-            except ValueError:
-                students = None
-        (kept if teaching else rejected).append(
-            {
-                "id": rec["oa"],
-                "ror": rec["ror"],
-                "wikidata": rec["wd"],
-                "name": rec["name"],
-                "name_en": name_en,
-                "name_fr": _french_name(rec, wd, name_en),
-                "acronyms": rec["acr"],
-                "country": rec["cc"],
-                "city": rec["city"],
-                "region": rec["region"],
-                "lat": round(float(rec["lat"]), 5),
-                "lon": round(float(rec["lon"]), 5),
-                "website": rec["url"],
-                "works": rec["works"],
-                "cited_by": rec["cites"],
-                "students": students,
-                "founded": _year(wd.get("inception", "")) if wd else None,
-                "is_public": is_public,
-                "sector_known": bool(classes) and (is_public is not None),
-                "category": category,
-                "fields": field_affinity(groups if (groups := (field_groups or {}).get(rec["oa"])) else rec["topics"]),
-            }
-        )
-        if teaching:
-            stats[f"cat_{category}"] += 1
+        built = _build_single_record(rec, wikidata, field_groups, stats)
+        if built is not None:
+            teaching, item = built
+            (kept if teaching else rejected).append(item)
     return kept, stats, rejected
 
 
@@ -445,6 +460,36 @@ def _eter_website(url: str) -> str:
     return url
 
 
+def _parse_eter_row(row: dict[str, str], last_year: dict[str, str]) -> Optional[dict[str, Any]]:
+    cc = _ETER_COUNTRY.get(row["Country Code"], row["Country Code"])
+    if cc not in COUNTRIES:
+        return None
+    parts = [_eter_num(row.get("Total students enrolled ISCED 5-7", "")), _eter_num(row.get("Total students enrolled at ISCED 8", ""))]
+    students = int(sum(p or 0 for p in parts)) or None if any(p is not None for p in parts) else None
+    founded = _eter_num(row.get("Foundation year", ""))
+    ror = (row.get("ROR ID") or "").strip()
+    legal = (row.get("Legal status") or "").strip()
+    return {
+        "eter": row["ETER ID"],
+        "cc": cc,
+        "name": (row.get("Institution Name") or "").strip(),
+        "name_en": (row.get("English Institution Name") or "").strip(),
+        "acr": (row.get("Institution Acronym") or "").strip(),
+        "ror": "" if ror in _ETER_MISSING else ror.rstrip("/").rsplit("/", 1)[-1],
+        "city": (row.get("Name of the city") or "").strip(),
+        "lat": _eter_num(row.get("Geographic coordinates - latitude", "")),
+        "lon": _eter_num(row.get("Geographic coordinates - longitude", "")),
+        "website": _eter_website(row.get("Institutional website", "")),
+        "public": False if (cc in _ETER_DEPENDENT_IS_PRIVATE and legal == "2") else _ETER_PUBLIC.get(legal),
+        "applied": (row.get("Institution Category standardized") or "").strip() == "2",
+        "category_en": (row.get("Institution Category - English") or "").strip(),
+        "students": students,
+        "founded": int(founded) if founded and 900 < founded < 2100 else None,
+        "fields": _eter_fields(row),
+        "current": row["Reference year"] == last_year[row["Country Code"]],
+    }
+
+
 def load_eter(path: Path) -> list[dict[str, Any]]:
     """Latest row per ETER institution in the dataset countries, reduced to what the app uses."""
     if not path.exists():
@@ -458,46 +503,7 @@ def load_eter(path: Path) -> list[dict[str, Any]]:
     last_year: dict[str, str] = defaultdict(str)
     for row in latest.values():
         last_year[row["Country Code"]] = max(last_year[row["Country Code"]], row["Reference year"])
-
-    out: list[dict[str, Any]] = []
-    for row in latest.values():
-        cc = _ETER_COUNTRY.get(row["Country Code"], row["Country Code"])
-        if cc not in COUNTRIES:
-            continue
-        lat, lon = _eter_num(row.get("Geographic coordinates - latitude", "")), _eter_num(row.get("Geographic coordinates - longitude", ""))
-        students = None
-        parts = [_eter_num(row.get("Total students enrolled ISCED 5-7", "")), _eter_num(row.get("Total students enrolled at ISCED 8", ""))]
-        if any(p is not None for p in parts):
-            students = int(sum(p or 0 for p in parts)) or None
-        founded = _eter_num(row.get("Foundation year", ""))
-        ror = (row.get("ROR ID") or "").strip()
-        out.append(
-            {
-                "eter": row["ETER ID"],
-                "cc": cc,
-                "name": (row.get("Institution Name") or "").strip(),
-                "name_en": (row.get("English Institution Name") or "").strip(),
-                "acr": (row.get("Institution Acronym") or "").strip(),
-                "ror": "" if ror in _ETER_MISSING else ror.rstrip("/").rsplit("/", 1)[-1],
-                "city": (row.get("Name of the city") or "").strip(),
-                "lat": lat,
-                "lon": lon,
-                "website": _eter_website(row.get("Institutional website", "")),
-                "public": (
-                    False
-                    if cc in _ETER_DEPENDENT_IS_PRIVATE and (row.get("Legal status") or "").strip() == "2"
-                    else _ETER_PUBLIC.get((row.get("Legal status") or "").strip())
-                ),
-                "applied": (row.get("Institution Category standardized") or "").strip() == "2",
-                "category_en": (row.get("Institution Category - English") or "").strip(),
-                "students": students,
-                "founded": int(founded) if founded and 900 < founded < 2100 else None,
-                "fields": _eter_fields(row),
-                # Still reported in the country's latest year = still exists.
-                "current": row["Reference year"] == last_year[row["Country Code"]],
-            }
-        )
-    return out
+    return [parsed for row in latest.values() if (parsed := _parse_eter_row(row, last_year)) is not None]
 
 
 def _eter_category(category: str, eter: dict[str, Any]) -> str:
@@ -541,6 +547,241 @@ def _distinctive(sig: frozenset[str], city: str) -> frozenset[str]:
     return frozenset(t for t in sig if t not in _GENERIC_TOKENS and t not in fold(city).split())
 
 
+class _EterMatcher:
+    def __init__(
+        self,
+        records: list[dict[str, Any]],
+        rejected: list[dict[str, Any]],
+        openalex: list[dict[str, Any]],
+        ror_owners: Counter,
+    ) -> None:
+        from project.server.eu_registry import _haversine_km, _sig
+
+        self._haversine_km = _haversine_km
+        self._sig = _sig
+        self.ror_owners = ror_owners
+        self.alt_by_id = {raw["oa"]: raw.get("alt") or [] for raw in openalex}
+        self.by_ror: dict[str, tuple[str, dict[str, Any]]] = {}
+        self.by_name: dict[tuple[str, str], list[tuple[str, dict[str, Any]]]] = defaultdict(list)
+        self.sigs: dict[str, list[tuple[frozenset[str], str, dict[str, Any]]]] = defaultdict(list)
+
+        for kind, r in [("kept", r) for r in records] + [("rejected", r) for r in rejected]:
+            self.index(kind, r)
+        for raw in openalex:
+            if raw.get("status") != "active" and raw.get("cc") in COUNTRIES:
+                self.index("gone", {
+                    "ror": raw.get("ror") or "", "name": raw["name"], "name_en": raw["name"], "alt": raw.get("alt") or [],
+                    "country": raw["cc"], "city": raw.get("city") or "", "lat": raw.get("lat"), "lon": raw.get("lon"),
+                })
+
+    def names_of(self, r: dict[str, Any]) -> list[str]:
+        return [n for n in {r["name"], r["name_en"], *(r.get("alt") or self.alt_by_id.get(r.get("id", ""), []))} if n]
+
+    def index(self, kind: str, r: dict[str, Any]) -> None:
+        if r.get("ror"):
+            self.by_ror.setdefault(r["ror"], (kind, r))
+        for n in self.names_of(r):
+            if len(key := fold(n)) < 4:
+                continue
+            self.by_name[(r["country"], key)].append((kind, r))
+            if (sig := _distinctive(self._sig(n), r.get("city") or "")):
+                self.sigs[r["country"]].append((sig, kind, r))
+
+    def near(self, e: dict[str, Any], r: dict[str, Any], km: float) -> bool:
+        if fold(e["city"]) and fold(e["city"]) == fold(r.get("city") or ""):
+            return True
+        if e["lat"] is None or r.get("lat") is None:
+            return False
+        return self._haversine_km(e["lat"], e["lon"], r["lat"], r["lon"]) <= km
+
+    def overlap(self, e: dict[str, Any], names: list[str], city: str) -> float:
+        mine = [d for d in (_distinctive(self._sig(e["name"]), e["city"]), _distinctive(self._sig(e["name_en"]), e["city"])) if d]
+        theirs = [d for d in (_distinctive(self._sig(n), city) for n in names) if d]
+        best = 0.0
+        for m in mine:
+            for t in theirs:
+                common = _common_words(m, t)
+                if any(len(tok) >= 4 for tok in common):
+                    score = len(common) / (len(m) + len(t) - len(common))
+                    best = max(best, score, 0.5 if sum(len(tok) >= 4 for tok in common) >= 2 else 0.0)
+        return best
+
+    def similarity(self, e: dict[str, Any], r: dict[str, Any]) -> float:
+        mine = [fold(e["name"]), fold(e["name_en"])]
+        best = 0.0
+        for n in self.names_of(r):
+            if fold(n) in mine:
+                return 1.0
+            for m in (self._sig(e["name"]), self._sig(e["name_en"])):
+                best = max(best, _token_overlap(m, self._sig(n)))
+        return best
+
+    def ror_plausible(self, e: dict[str, Any], r: dict[str, Any]) -> bool:
+        if math.isclose(self.similarity(e, r), 1.0) or self.overlap(e, self.names_of(r), r.get("city") or "") > 0:
+            return True
+        mine = _distinctive(self._sig(e["name"]), e["city"]) or _distinctive(self._sig(e["name_en"]), e["city"])
+        theirs = any(_distinctive(self._sig(n), r.get("city") or "") for n in self.names_of(r))
+        return not (mine and theirs)
+
+    def _lookup_exact_name(self, e: dict[str, Any]) -> Optional[tuple[int, float, tuple[str, dict[str, Any]]]]:
+        for n in (e["name"], e["name_en"]):
+            fn = fold(n)
+            if len(fn) < 4:
+                continue
+            for kind, r in self.by_name.get((e["cc"], fn), []):
+                if self.near(e, r, 50.0):
+                    return 2, 1.0, (kind, r)
+        return None
+
+    def _lookup_overlap(self, e: dict[str, Any]) -> Optional[tuple[int, float, tuple[str, dict[str, Any]]]]:
+        best: Optional[tuple[float, tuple[str, dict[str, Any]]]] = None
+        seen: set[int] = set()
+        for _sig_unused, kind, r in self.sigs[e["cc"]]:
+            if id(r) in seen or not self.near(e, r, 25.0):
+                continue
+            seen.add(id(r))
+            score = self.overlap(e, self.names_of(r), r.get("city") or "")
+            if score >= 0.5 and (best is None or score > best[0]):
+                best = (score, (kind, r))
+        return (1, best[0], best[1]) if best else None
+
+    def lookup(self, e: dict[str, Any]) -> tuple[int, float, Optional[tuple[str, dict[str, Any]]]]:
+        if e["ror"] and e["ror"] in self.by_ror and self.ror_owners[e["ror"]] <= 1:
+            return 3, self.similarity(e, self.by_ror[e["ror"]][1]), self.by_ror[e["ror"]]
+        if (exact := self._lookup_exact_name(e)) is not None:
+            return exact
+        if e["ror"] and e["ror"] in self.by_ror:
+            kind, r = self.by_ror[e["ror"]]
+            if kind == "gone" or self.ror_plausible(e, r):
+                return 2, self.similarity(e, r), (kind, r)
+        return self._lookup_overlap(e) or (0, 0.0, None)
+
+
+def _enrich_kept_with_eter(rec: dict[str, Any], e: dict[str, Any]) -> None:
+    rec["eter"] = e["eter"]
+    if e["public"] is not None:
+        rec["is_public"] = e["public"]
+        rec["sector_known"] = True
+    rec["students"] = e["students"] or rec.get("students")
+    rec["founded"] = rec.get("founded") or e["founded"]
+    rec["category"] = _eter_category(rec["category"], e)
+    if not rec.get("fields") and e["fields"]:
+        rec["fields"] = e["fields"]
+        rec["fields_basis"] = "students"
+    if not rec.get("website"):
+        rec["website"] = e["website"]
+
+
+def _build_eter_only_record(e: dict[str, Any], stats: Counter) -> Optional[dict[str, Any]]:
+    name = e["name"] or e["name_en"]
+    folded = fold(name) + " " + fold(e["name_en"])
+    if not e["current"]:
+        stats["eter_skip_not_current"] += 1
+        return None
+    if e["lat"] is None or e["lon"] is None or not e["city"] or not name:
+        stats["eter_skip_no_geo"] += 1
+        return None
+    if _ETER_SKIP_CATEGORY.search(e["category_en"]) or _ALWAYS_EXCLUDE.search(folded):
+        stats["eter_skip_not_for_students"] += 1
+        return None
+    if e["cc"] == "FR":
+        stats["eter_skip_fr"] += 1
+        return None
+    if _ETER_GONE_NAME.search(_strip_accents(f"{e['name']} {e['name_en']}")):
+        stats["eter_skip_merged_or_closed"] += 1
+        return None
+    name_en = e["name_en"] or name
+    return {
+        "id": f"ETER-{e['eter']}",
+        "eter": e["eter"],
+        "ror": e["ror"],
+        "wikidata": "",
+        "name": name,
+        "name_en": name_en,
+        "name_fr": name if e["cc"] in ("FR", "LU", "BE") else name_en,
+        "acronyms": [e["acr"]] if e["acr"] and e["acr"] not in _ETER_MISSING else [],
+        "country": e["cc"],
+        "city": e["city"],
+        "region": "",
+        "lat": round(float(e["lat"]), 5),
+        "lon": round(float(e["lon"]), 5),
+        "website": e["website"],
+        "works": 0,
+        "cited_by": 0,
+        "students": e["students"],
+        "founded": e["founded"],
+        "is_public": e["public"],
+        "sector_known": e["public"] is not None,
+        "category": _eter_category(classify_category(folded, [], e["public"]), e),
+        "fields": e["fields"],
+        "fields_basis": "students",
+    }
+
+
+def _rescue_rejected_record(
+    e: dict[str, Any],
+    rec: dict[str, Any],
+    records: list[dict[str, Any]],
+    rejected: list[dict[str, Any]],
+    stats: Counter,
+) -> bool:
+    if rec.get("eter"):
+        return True
+    if not e["current"] or e["cc"] == "FR" or _ALWAYS_EXCLUDE.search(fold(rec["name"])):
+        stats["eter_skip_rejected"] += 1
+        return False
+    rejected.remove(rec)
+    records.append(rec)
+    stats["eter_rescued_openalex"] += 1
+    return True
+
+
+def _handle_kept_eter_hit(
+    matcher: _EterMatcher,
+    rec: dict[str, Any],
+    e: dict[str, Any],
+    stats: Counter,
+    log: Optional[list[tuple[dict[str, Any], dict[str, Any]]]],
+) -> bool:
+    if not rec.get("eter"):
+        _enrich_kept_with_eter(rec, e)
+        stats["eter_matched"] += 1
+        return True
+    same_name = any(fold(n) in (fold(e["name"]), fold(e["name_en"])) for n in matcher.names_of(rec))
+    if same_name or not e["current"]:
+        stats["eter_duplicate_row"] += 1
+        if log is not None:
+            log.append((e, rec))
+        return True
+    return False
+
+
+def _apply_single_eter_hit(
+    matcher: _EterMatcher,
+    hit: Optional[tuple[str, dict[str, Any]]],
+    e: dict[str, Any],
+    records: list[dict[str, Any]],
+    rejected: list[dict[str, Any]],
+    stats: Counter,
+    log: Optional[list[tuple[dict[str, Any], dict[str, Any]]]],
+) -> None:
+    kind, rec = hit if hit else ("new", None)
+    if kind == "gone":
+        stats["eter_skip_merged_or_closed"] += 1
+        return
+    if kind == "rejected" and rec is not None:
+        if not _rescue_rejected_record(e, rec, records, rejected, stats):
+            return
+        kind = "kept"
+    if kind == "kept" and rec is not None and _handle_kept_eter_hit(matcher, rec, e, stats, log):
+        return
+    new_rec = _build_eter_only_record(e, stats)
+    if new_rec is not None:
+        records.append(new_rec)
+        matcher.index("kept", new_rec)
+        stats["eter_added"] += 1
+
+
 def apply_eter(
     records: list[dict[str, Any]],
     eter: list[dict[str, Any]],
@@ -556,204 +797,12 @@ def apply_eter(
     institution has merged or closed since ETER's data year, so the row is
     dropped. Only rows with no counterpart at all are added as new institutions.
     """
-    from project.server.eu_registry import _haversine_km, _names_match, _sig
-
     stats: Counter = Counter()
-    # (kind, record) candidates; inactive OpenAlex rows are reduced to what matching needs.
-    pool: list[tuple[str, dict[str, Any]]] = [("kept", r) for r in records] + [("rejected", r) for r in rejected]
-    for raw in openalex:
-        if raw.get("status") != "active" and raw.get("cc") in COUNTRIES:
-            pool.append(("gone", {
-                "ror": raw.get("ror") or "", "name": raw["name"], "name_en": raw["name"], "alt": raw.get("alt") or [],
-                "country": raw["cc"], "city": raw.get("city") or "", "lat": raw.get("lat"), "lon": raw.get("lon"),
-            }))
-    alt_by_id = {raw["oa"]: raw.get("alt") or [] for raw in openalex}
-
-    by_ror: dict[str, tuple[str, dict[str, Any]]] = {}
-    by_name: dict[tuple[str, str], list[tuple[str, dict[str, Any]]]] = defaultdict(list)
-    sigs: dict[str, list[tuple[frozenset[str], str, dict[str, Any]]]] = defaultdict(list)
-
-    def index(kind: str, r: dict[str, Any]) -> None:
-        if r.get("ror"):
-            by_ror.setdefault(r["ror"], (kind, r))
-        names = {r["name"], r["name_en"], *(r.get("alt") or alt_by_id.get(r.get("id", ""), []))}
-        for n in names:
-            # Greek or Cyrillic names fold to (almost) nothing: they cannot be compared.
-            if len(key := fold(n)) < 4:
-                continue
-            by_name[(r["country"], key)].append((kind, r))
-            if (sig := _distinctive(_sig(n), r.get("city") or "")):
-                sigs[r["country"]].append((sig, kind, r))
-
-    for kind, r in pool:
-        index(kind, r)
-
-    def near(e: dict[str, Any], r: dict[str, Any], km: float) -> bool:
-        if fold(e["city"]) and fold(e["city"]) == fold(r.get("city") or ""):
-            return True
-        if e["lat"] is None or r.get("lat") is None:
-            return False
-        return _haversine_km(e["lat"], e["lon"], r["lat"], r["lon"]) <= km
-
-    def names_of(r: dict[str, Any]) -> list[str]:
-        return [n for n in {r["name"], r["name_en"], *(r.get("alt") or alt_by_id.get(r.get("id", ""), []))} if n]
-
-    def overlap(e: dict[str, Any], names: list[str], city: str) -> float:
-        mine = [d for d in (_distinctive(_sig(e["name"]), e["city"]), _distinctive(_sig(e["name_en"]), e["city"])) if d]
-        theirs = [d for d in (_distinctive(_sig(n), city) for n in names) if d]
-        best = 0.0
-        for m in mine:
-            for t in theirs:
-                common = _common_words(m, t)
-                # At least one real word in common, not just "din" or "w".
-                if any(len(tok) >= 4 for tok in common):
-                    score = len(common) / (len(m) + len(t) - len(common))
-                    # Two shared names ("Pietro", "Majella") say more than any ratio.
-                    best = max(best, score, 0.5 if sum(len(tok) >= 4 for tok in common) >= 2 else 0.0)
-        return best
-
-    def similarity(e: dict[str, Any], r: dict[str, Any]) -> float:
-        """Name likeness used to rank competing rows: 1.0 for the same name."""
-        mine = [fold(e["name"]), fold(e["name_en"])]
-        best = 0.0
-        for n in names_of(r):
-            if fold(n) in mine:
-                return 1.0
-            for m in (_sig(e["name"]), _sig(e["name_en"])):
-                best = max(best, _token_overlap(m, _sig(n)))
-        return best
-
-    def ror_plausible(e: dict[str, Any], r: dict[str, Any]) -> bool:
-        if math.isclose(similarity(e, r), 1.0) or overlap(e, names_of(r), r.get("city") or "") > 0:
-            return True
-        # Nothing distinctive on one side ("The University of Leeds"): no contradiction.
-        mine = _distinctive(_sig(e["name"]), e["city"]) or _distinctive(_sig(e["name_en"]), e["city"])
-        theirs = any(_distinctive(_sig(n), r.get("city") or "") for n in names_of(r))
-        return not (mine and theirs)
-
-    def lookup(e: dict[str, Any]) -> tuple[int, float, Optional[tuple[str, dict[str, Any]]]]:
-        """(strength, likeness, match): 3 = same ROR id, 2 = same name nearby, 1 = similar name nearby."""
-        # ETER's ROR ids are sometimes wrong: then two current schools share one
-        # ("Universidade do Porto" and "Universidade Lusófona"), and the names
-        # decide. An id only one current school carries is reliable.
-        if e["ror"] and e["ror"] in by_ror and ror_owners[e["ror"]] <= 1:
-            return 3, similarity(e, by_ror[e["ror"]][1]), by_ror[e["ror"]]
-        # Same name is not enough: "Accademia di Belle Arti" exists in many towns.
-        for n in (e["name"], e["name_en"]):
-            for kind, r in by_name.get((e["cc"], fold(n)), []) if len(fold(n)) >= 4 else []:
-                if near(e, r, 50.0):
-                    return 2, 1.0, (kind, r)
-        if e["ror"] and e["ror"] in by_ror:
-            kind, r = by_ror[e["ror"]]
-            if kind == "gone" or ror_plausible(e, r):
-                return 2, similarity(e, r), (kind, r)
-        best: Optional[tuple[float, tuple[str, dict[str, Any]]]] = None
-        seen: set[int] = set()
-        for _sig_unused, kind, r in sigs[e["cc"]]:
-            if id(r) in seen or not near(e, r, 25.0):
-                continue
-            seen.add(id(r))
-            score = overlap(e, names_of(r), r.get("city") or "")
-            if score >= 0.5 and (best is None or score > best[0]):
-                best = (score, (kind, r))
-        return (1, best[0], best[1]) if best else (0, 0.0, None)
-
     ror_owners = Counter(e["ror"] for e in eter if e["ror"] and e["current"])
-
-    # Strongest matches first, so an institution's own row claims its record
-    # before a look-alike does.
-    looked = sorted(((lookup(e), i, e) for i, e in enumerate(eter)), key=lambda t: (-t[0][0], -t[0][1], t[1]))
-
+    matcher = _EterMatcher(records, rejected, openalex, ror_owners)
+    looked = sorted(((matcher.lookup(e), i, e) for i, e in enumerate(eter)), key=lambda t: (-t[0][0], -t[0][1], t[1]))
     for (_strength, _likeness, hit), _i, e in looked:
-        kind, rec = hit if hit else ("new", None)
-        if kind == "gone":
-            stats["eter_skip_merged_or_closed"] += 1
-            continue
-        if kind == "rejected" and rec.get("eter"):
-            kind = "kept"  # already brought back by an earlier ETER row
-        if kind == "rejected":
-            if not e["current"] or e["cc"] == "FR" or _ALWAYS_EXCLUDE.search(fold(rec["name"])):
-                stats["eter_skip_rejected"] += 1
-                continue
-            rejected.remove(rec)
-            records.append(rec)
-            stats["eter_rescued_openalex"] += 1
-            kind = "kept"
-        if kind == "kept" and rec.get("eter"):
-            same_name = any(fold(n) in (fold(e["name"]), fold(e["name_en"])) for n in names_of(rec))
-            if same_name or not e["current"]:
-                # An older row of the same institution, or one it was merged into.
-                stats["eter_duplicate_row"] += 1
-                if log is not None:
-                    log.append((e, rec))
-                continue
-            kind, rec = "new", None  # a different school that only looked alike
-        if kind == "kept":
-            rec["eter"] = e["eter"]
-            if e["public"] is not None:
-                rec["is_public"] = e["public"]
-                rec["sector_known"] = True
-            rec["students"] = e["students"] or rec.get("students")
-            rec["founded"] = rec.get("founded") or e["founded"]
-            rec["category"] = _eter_category(rec["category"], e)
-            if not rec.get("fields") and e["fields"]:
-                rec["fields"] = e["fields"]
-                rec["fields_basis"] = "students"
-            if not rec.get("website"):
-                rec["website"] = e["website"]
-            stats["eter_matched"] += 1
-            continue
-
-        # Only in ETER: add it if it still exists and a student can apply there.
-        name = e["name"] or e["name_en"]
-        folded = fold(name) + " " + fold(e["name_en"])
-        if not e["current"]:
-            stats["eter_skip_not_current"] += 1
-            continue
-        if e["lat"] is None or e["lon"] is None or not e["city"] or not name:
-            stats["eter_skip_no_geo"] += 1
-            continue
-        if _ETER_SKIP_CATEGORY.search(e["category_en"]) or _ALWAYS_EXCLUDE.search(folded):
-            stats["eter_skip_not_for_students"] += 1
-            continue
-        if e["cc"] == "FR":
-            # France comes from Parcoursup and has been restructured since 2020
-            # (INSPE, merged universities): ETER-only French rows are mostly gone.
-            stats["eter_skip_fr"] += 1
-            continue
-        if _ETER_GONE_NAME.search(_strip_accents(f"{e['name']} {e['name_en']}")):
-            stats["eter_skip_merged_or_closed"] += 1
-            continue
-        category = _eter_category(classify_category(folded, [], e["public"]), e)
-        name_en = e["name_en"] or name
-        rec = {
-            "id": f"ETER-{e['eter']}",
-            "eter": e["eter"],
-            "ror": e["ror"],
-            "wikidata": "",
-            "name": name,
-            "name_en": name_en,
-            "name_fr": name if e["cc"] in ("FR", "LU", "BE") else name_en,
-            "acronyms": [e["acr"]] if e["acr"] and e["acr"] not in _ETER_MISSING else [],
-            "country": e["cc"],
-            "city": e["city"],
-            "region": "",
-            "lat": round(float(e["lat"]), 5),
-            "lon": round(float(e["lon"]), 5),
-            "website": e["website"],
-            "works": 0,
-            "cited_by": 0,
-            "students": e["students"],
-            "founded": e["founded"],
-            "is_public": e["public"],
-            "sector_known": e["public"] is not None,
-            "category": category,
-            "fields": e["fields"],
-            "fields_basis": "students",
-        }
-        records.append(rec)
-        index("kept", rec)
-        stats["eter_added"] += 1
+        _apply_single_eter_hit(matcher, hit, e, records, rejected, stats, log)
     return stats
 
 

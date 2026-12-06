@@ -138,6 +138,38 @@ class _ExistingIndex:
             for t in s:
                 self.by_token.setdefault((cc, t), set()).add(uid)
 
+    @staticmethod
+    def _collect_signatures(inst: dict[str, Any]) -> list[tuple[str, ...]]:
+        sigs = [s for s in (_sig(inst["name"]), _sig(inst.get("name_en", "")), _sig(inst.get("name_fr", ""))) if s]
+        if not sigs:
+            return []
+        # "INSA" + "Lyon" identifies the same school as the curated "INSA Lyon".
+        for acr in inst.get("acronyms") or []:
+            acr_sig = _sig(f"{acr} {inst['city']}")
+            if len(acr_sig) >= 2:
+                sigs.append(acr_sig)
+        return sigs
+
+    @staticmethod
+    def _candidate_distance(
+        inst: dict[str, Any], row: dict[str, Any], sigs: list[tuple[str, ...]], city: str
+    ) -> Optional[float]:
+        ext = inst["id"]
+        if not inst.get("_foreign") and row["source"] == SOURCE_EU and row.get("external_id") not in ("", None, ext):
+            return None  # already bound to a different register entry
+        if not any(_names_match(a, b) for a in sigs for b in row["_sigs"]):
+            return None
+        if row["lat"] is not None and row["lon"] is not None and inst.get("lat") is not None and inst.get("lon") is not None:
+            dist = _haversine_km(inst["lat"], inst["lon"], row["lat"], row["lon"])
+            return None if dist > _MATCH_RADIUS_KM and row["_city"] != city else dist
+        if row["_city"] == city:
+            return 0.0
+        if any(a == b and len(a) >= 3 for a in sigs for b in row["_sigs"]):
+            # No coordinates to compare (curated row) and the town differs - e.g. the
+            # curated "Lyon" vs the register's "Villeurbanne" - but the names are identical.
+            return _MATCH_RADIUS_KM
+        return None
+
     def find(self, inst: dict[str, Any]) -> Optional[int]:
         ext = inst["id"]
         if ext in self.by_external:
@@ -145,15 +177,10 @@ class _ExistingIndex:
         slug = f"eu-{ext.lower()}"
         if slug in self.by_slug:
             return self.by_slug[slug]
-        cc = inst["country"]
-        sigs = [s for s in (_sig(inst["name"]), _sig(inst.get("name_en", "")), _sig(inst.get("name_fr", ""))) if s]
+        sigs = self._collect_signatures(inst)
         if not sigs:
             return None
-        # "INSA" + "Lyon" identifies the same school as the curated "INSA Lyon".
-        for acr in inst.get("acronyms") or []:
-            acr_sig = _sig(f"{acr} {inst['city']}")
-            if len(acr_sig) >= 2:
-                sigs.append(acr_sig)
+        cc = inst["country"]
         candidates: set[int] = set()
         for s in sigs:
             for t in s:
@@ -161,24 +188,8 @@ class _ExistingIndex:
         city = fold(inst["city"])
         best: Optional[tuple[float, int]] = None
         for uid in candidates:
-            row = self.rows[uid]
-            if not inst.get("_foreign") and row["source"] == SOURCE_EU and row.get("external_id") not in ("", None, ext):
-                continue  # already bound to a different register entry
-            if not any(_names_match(a, b) for a in sigs for b in row["_sigs"]):
-                continue
-            if row["lat"] is not None and row["lon"] is not None and inst.get("lat") is not None and inst.get("lon") is not None:
-                dist = _haversine_km(inst["lat"], inst["lon"], row["lat"], row["lon"])
-                if dist > _MATCH_RADIUS_KM and row["_city"] != city:
-                    continue
-            elif row["_city"] == city:
-                dist = 0.0
-            elif any(a == b and len(a) >= 3 for a in sigs for b in row["_sigs"]):
-                # No coordinates to compare (curated row) and the town differs - e.g. the
-                # curated "Lyon" vs the register's "Villeurbanne" - but the names are identical.
-                dist = _MATCH_RADIUS_KM
-            else:
-                continue
-            if best is None or dist < best[0]:
+            dist = self._candidate_distance(inst, self.rows[uid], sigs, city)
+            if dist is not None and (best is None or dist < best[0]):
                 best = (dist, uid)
         return best[1] if best else None
 
@@ -203,6 +214,114 @@ def _summaries(inst: dict[str, Any], cat_names: tuple[str, str]) -> tuple[str, s
     return en, fr
 
 
+def _insert_eu_university(
+    conn: sqlite3.Connection,
+    index: _ExistingIndex,
+    inst: dict[str, Any],
+    cat_meta: tuple[int, str, str],
+    shared: tuple[Any, ...],
+    search_text: str,
+) -> None:
+    cat_id, cat_en, cat_fr = cat_meta
+    is_public_known = inst.get("is_public") is not None
+    is_public = 1 if inst.get("is_public") in (True, None) else 0
+    summary_en, summary_fr = _summaries(inst, (cat_en, cat_fr))
+    tuition = estimate_tuition(inst["country"], inst["category"], bool(is_public))
+    cur = conn.execute(
+        """
+        INSERT INTO universities
+            (slug, name_en, name_fr, country_code, city, category_id, is_public,
+             acceptance_rate, min_grade, tuition_annual_eur, website, summary_en, summary_fr,
+             region, lat, lon, external_id, ror_id, wikidata_id, students, research_works,
+             field_profile_json, source, has_admission_data, tuition_is_estimate, sector_known,
+             city_norm, search_text)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 50.0, 10.0, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?)
+        """,
+        (
+            f"eu-{inst['id'].lower()}",
+            inst.get("name_en") or inst["name"],
+            inst.get("name_fr") or inst.get("name_en") or inst["name"],
+            inst["country"],
+            inst["city"],
+            cat_id,
+            is_public,
+            tuition,
+            inst.get("website") or "",
+            summary_en,
+            summary_fr,
+            *shared,
+            SOURCE_EU,
+            1 if is_public_known else 0,
+            fold(inst["city"]),
+            search_text,
+        ),
+    )
+    index.add(
+        {
+            "id": int(cur.lastrowid), "slug": f"eu-{inst['id'].lower()}", "country_code": inst["country"], "city": inst["city"],
+            "name_en": inst.get("name_en") or inst["name"], "name_fr": inst.get("name_fr") or "",
+            "lat": inst["lat"], "lon": inst["lon"], "external_id": inst["id"], "source": SOURCE_EU,
+        }
+    )
+
+
+def _update_or_enrich_eu_university(
+    conn: sqlite3.Connection,
+    index: _ExistingIndex,
+    uid: int,
+    inst: dict[str, Any],
+    cat_meta: tuple[int, str, str],
+    shared: tuple[Any, ...],
+    search_text: str,
+) -> str:
+    row = index.rows[uid]
+    cat_id, cat_en, cat_fr = cat_meta
+    if row["source"] == SOURCE_EU:
+        is_public_known = inst.get("is_public") is not None
+        is_public = 1 if inst.get("is_public") in (True, None) else 0
+        summary_en, summary_fr = _summaries(inst, (cat_en, cat_fr))
+        conn.execute(
+            """
+            UPDATE universities SET
+                name_en = ?, name_fr = ?, city = ?, category_id = ?, is_public = ?, sector_known = ?,
+                website = ?, summary_en = ?, summary_fr = ?,
+                region = ?, lat = ?, lon = ?, external_id = ?, ror_id = ?, wikidata_id = ?,
+                students = ?, research_works = ?, field_profile_json = ?, city_norm = ?, search_text = ?
+            WHERE id = ?
+            """,
+            (
+                inst.get("name_en") or inst["name"],
+                inst.get("name_fr") or inst.get("name_en") or inst["name"],
+                inst["city"], cat_id, is_public, 1 if is_public_known else 0,
+                inst.get("website") or "", summary_en, summary_fr,
+                *shared, fold(inst["city"]), search_text, uid,
+            ),
+        )
+        return "updated"
+    conn.execute(
+        """
+        UPDATE universities SET
+            region = CASE WHEN region = '' THEN ? ELSE region END,
+            lat = COALESCE(lat, ?), lon = COALESCE(lon, ?),
+            external_id = ?, ror_id = ?, wikidata_id = ?,
+            students = COALESCE(students, ?), research_works = COALESCE(research_works, ?),
+            field_profile_json = CASE WHEN field_profile_json IN ('', '{}') THEN ? ELSE field_profile_json END,
+            website = CASE WHEN website = '' THEN ? ELSE website END,
+            search_text = ?, city_norm = ?
+        WHERE id = ?
+        """,
+        (
+            *shared[:9],
+            inst.get("website") or "",
+            search_text + " " + row["_city"], row["_city"], uid,
+        ),
+    )
+    row["external_id"] = inst["id"]
+    index.by_external[inst["id"]] = uid
+    return "enriched"
+
+
 def import_eu_universities(
     conn: sqlite3.Connection,
     dataset: Optional[dict[str, Any]] = None,
@@ -218,13 +337,11 @@ def import_eu_universities(
     }
     default_cat = cats.get("general_university") or cats.get("public_university") or next(iter(cats.values()))
     index = _ExistingIndex(conn)
-    inserted = enriched = updated = 0
+    counts = {"inserted": 0, "enriched": 0, "updated": 0}
 
     for inst in data["institutions"]:
         uid = index.find(inst)
-        cat_id, cat_en, cat_fr = cats.get(inst["category"], default_cat)
-        is_public_known = inst.get("is_public") is not None
-        is_public = 1 if inst.get("is_public") in (True, None) else 0
+        cat_meta = cats.get(inst["category"], default_cat)
         profile = json.dumps(inst.get("fields") or {}, ensure_ascii=False, separators=(",", ":"))
         search_text = search_text_for(
             inst["name"], inst.get("name_en"), inst.get("name_fr"), " ".join(inst.get("acronyms") or []),
@@ -242,95 +359,12 @@ def import_eu_universities(
             profile,
         )
         if uid is None:
-            summary_en, summary_fr = _summaries(inst, (cat_en, cat_fr))
-            tuition = estimate_tuition(inst["country"], inst["category"], bool(is_public))
-            cur = conn.execute(
-                """
-                INSERT INTO universities
-                    (slug, name_en, name_fr, country_code, city, category_id, is_public,
-                     acceptance_rate, min_grade, tuition_annual_eur, website, summary_en, summary_fr,
-                     region, lat, lon, external_id, ror_id, wikidata_id, students, research_works,
-                     field_profile_json, source, has_admission_data, tuition_is_estimate, sector_known,
-                     city_norm, search_text)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 50.0, 10.0, ?, ?, ?, ?,
-                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?)
-                """,
-                (
-                    f"eu-{inst['id'].lower()}",
-                    inst.get("name_en") or inst["name"],
-                    inst.get("name_fr") or inst.get("name_en") or inst["name"],
-                    inst["country"],
-                    inst["city"],
-                    cat_id,
-                    is_public,
-                    tuition,
-                    inst.get("website") or "",
-                    summary_en,
-                    summary_fr,
-                    *shared,
-                    SOURCE_EU,
-                    1 if is_public_known else 0,
-                    fold(inst["city"]),
-                    search_text,
-                ),
-            )
-            uid = int(cur.lastrowid)
-            index.add(
-                {
-                    "id": uid, "slug": f"eu-{inst['id'].lower()}", "country_code": inst["country"], "city": inst["city"],
-                    "name_en": inst.get("name_en") or inst["name"], "name_fr": inst.get("name_fr") or "",
-                    "lat": inst["lat"], "lon": inst["lon"], "external_id": inst["id"], "source": SOURCE_EU,
-                }
-            )
-            inserted += 1
-            continue
-
-        row = index.rows[uid]
-        if row["source"] == SOURCE_EU:
-            # A register row: refresh everything the register is authoritative for.
-            summary_en, summary_fr = _summaries(inst, (cat_en, cat_fr))
-            conn.execute(
-                """
-                UPDATE universities SET
-                    name_en = ?, name_fr = ?, city = ?, category_id = ?, is_public = ?, sector_known = ?,
-                    website = ?, summary_en = ?, summary_fr = ?,
-                    region = ?, lat = ?, lon = ?, external_id = ?, ror_id = ?, wikidata_id = ?,
-                    students = ?, research_works = ?, field_profile_json = ?, city_norm = ?, search_text = ?
-                WHERE id = ?
-                """,
-                (
-                    inst.get("name_en") or inst["name"],
-                    inst.get("name_fr") or inst.get("name_en") or inst["name"],
-                    inst["city"], cat_id, is_public, 1 if is_public_known else 0,
-                    inst.get("website") or "", summary_en, summary_fr,
-                    *shared, fold(inst["city"]), search_text, uid,
-                ),
-            )
-            updated += 1
+            _insert_eu_university(conn, index, inst, cat_meta, shared, search_text)
+            counts["inserted"] += 1
         else:
-            # Curated / Parcoursup row: only fill gaps, never replace curated values.
-            conn.execute(
-                """
-                UPDATE universities SET
-                    region = CASE WHEN region = '' THEN ? ELSE region END,
-                    lat = COALESCE(lat, ?), lon = COALESCE(lon, ?),
-                    external_id = ?, ror_id = ?, wikidata_id = ?,
-                    students = COALESCE(students, ?), research_works = COALESCE(research_works, ?),
-                    field_profile_json = CASE WHEN field_profile_json IN ('', '{}') THEN ? ELSE field_profile_json END,
-                    website = CASE WHEN website = '' THEN ? ELSE website END,
-                    search_text = ?, city_norm = ?
-                WHERE id = ?
-                """,
-                (
-                    shared[0], shared[1], shared[2], shared[3], shared[4], shared[5], shared[6], shared[7], shared[8],
-                    inst.get("website") or "",
-                    search_text + " " + row["_city"], row["_city"], uid,
-                ),
-            )
-            row["external_id"] = inst["id"]
-            index.by_external[inst["id"]] = uid
-            enriched += 1
-    return {"inserted": inserted, "enriched": enriched, "updated": updated, "skipped": False}
+            kind = _update_or_enrich_eu_university(conn, index, uid, inst, cat_meta, shared, search_text)
+            counts[kind] += 1
+    return {**counts, "skipped": False}
 
 
 def refresh_search_columns(conn: sqlite3.Connection) -> int:
@@ -356,13 +390,7 @@ def refresh_search_columns(conn: sqlite3.Connection) -> int:
 _PSUP_MISPLACED_KM = 30.0
 
 
-def coordinates_from_parcoursup(conn: sqlite3.Connection) -> int:
-    """Place schools where Parcoursup says their programmes are taught.
-
-    Fills schools without coordinates and moves the ones that sit far from all of
-    their own programmes. Among a school's programme locations, one in the school's
-    own town wins, else the most common one. Returns the number of rows changed.
-    """
+def _parcoursup_spots_by_uni(conn: sqlite3.Connection) -> dict[int, list[tuple[str, float, float]]]:
     try:
         progs = conn.execute(
             """
@@ -371,7 +399,7 @@ def coordinates_from_parcoursup(conn: sqlite3.Connection) -> int:
             """
         ).fetchall()
     except sqlite3.OperationalError:  # no Parcoursup table yet
-        return 0
+        return {}
     latest: dict[int, str] = {}
     for p in progs:
         uid = int(p[0])
@@ -379,30 +407,44 @@ def coordinates_from_parcoursup(conn: sqlite3.Connection) -> int:
     by_uni: dict[int, list[tuple[str, float, float]]] = {}
     for uid_raw, city, lat, lon, session in progs:
         uid = int(uid_raw)
-        if str(session or "") != latest[uid] or not (-90 <= float(lat) <= 90 and -180 <= float(lon) <= 180):
-            continue
-        by_uni.setdefault(uid, []).append((fold(city), float(lat), float(lon)))
+        if str(session or "") == latest[uid] and -90 <= float(lat) <= 90 and -180 <= float(lon) <= 180:
+            by_uni.setdefault(uid, []).append((fold(city), float(lat), float(lon)))
+    return by_uni
+
+
+def _best_parcoursup_coords(
+    row: sqlite3.Row, spots: list[tuple[str, float, float]]
+) -> Optional[tuple[float, float]]:
+    if row[2] is not None and row[3] is not None:
+        if any(_haversine_km(float(row[2]), float(row[3]), la, lo) <= _PSUP_MISPLACED_KM for _, la, lo in spots):
+            return None  # already where its programmes are
+    own_town = fold(row[1])
+    same_town = [sp for sp in spots if own_town and (sp[0] == own_town or sp[0].startswith(own_town + " "))]
+    counts: dict[tuple[float, float], int] = {}
+    for _, la, lo in (same_town or spots):
+        key = (round(la, 4), round(lo, 4))
+        counts[key] = counts.get(key, 0) + 1
+    return max(counts.items(), key=lambda kv: kv[1])[0]
+
+
+def coordinates_from_parcoursup(conn: sqlite3.Connection) -> int:
+    """Place schools where Parcoursup says their programmes are taught.
+
+    Fills schools without coordinates and moves the ones that sit far from all of
+    their own programmes. Among a school's programme locations, one in the school's
+    own town wins, else the most common one. Returns the number of rows changed.
+    """
+    by_uni = _parcoursup_spots_by_uni(conn)
     if not by_uni:
         return 0
 
     changed = 0
     for row in conn.execute("SELECT id, city, lat, lon FROM universities").fetchall():
         spots = by_uni.get(int(row[0]))
-        if not spots:
-            continue
-        if row[2] is not None and row[3] is not None:
-            if any(_haversine_km(float(row[2]), float(row[3]), la, lo) <= _PSUP_MISPLACED_KM for _, la, lo in spots):
-                continue  # already where its programmes are
-        own_town = fold(row[1])
-        same_town = [sp for sp in spots if own_town and (sp[0] == own_town or sp[0].startswith(own_town + " "))]
-        pool = same_town or spots
-        counts: dict[tuple[float, float], int] = {}
-        for _, la, lo in pool:
-            key = (round(la, 4), round(lo, 4))
-            counts[key] = counts.get(key, 0) + 1
-        lat, lon = max(counts.items(), key=lambda kv: kv[1])[0]
-        conn.execute("UPDATE universities SET lat = ?, lon = ? WHERE id = ?", (lat, lon, row[0]))
-        changed += 1
+        coords = _best_parcoursup_coords(row, spots) if spots else None
+        if coords is not None:
+            conn.execute("UPDATE universities SET lat = ?, lon = ? WHERE id = ?", (coords[0], coords[1], row[0]))
+            changed += 1
     return changed
 
 

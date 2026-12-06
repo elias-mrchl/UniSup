@@ -26,6 +26,52 @@ def _round_salary(value: Optional[float]) -> Optional[int]:
     return None if value is None else int(round(value / 100.0) * 100)
 
 
+def _append_career_row(grouped: dict[str, dict[str, Any]], r: sqlite3.Row, lang: str) -> None:
+    item = grouped.setdefault(
+        r["profession_en"],
+        {
+            "profession": pick_localized(r, "profession", lang),
+            "sector": r["sector"],
+            "_starts": [],
+            "_fives": [],
+            "_emps": [],
+            "companies": [],
+            "schools": [],
+        },
+    )
+    if r["salary_start_eur"] is not None:
+        item["_starts"].append(float(r["salary_start_eur"]))
+    if r["salary_5y_eur"] is not None:
+        item["_fives"].append(float(r["salary_5y_eur"]))
+    if r["employment_rate_6m"] is not None:
+        item["_emps"].append(float(r["employment_rate_6m"]))
+    item["companies"].append(
+        {
+            "name": r["company_name"],
+            "country_code": r["country_code"],
+            "salary_start_eur": _round_salary(r["salary_start_eur"]),
+            "salary_5y_eur": _round_salary(r["salary_5y_eur"]),
+        }
+    )
+    if all(s["id"] != r["uni_id"] for s in item["schools"]):
+        item["schools"].append(
+            {
+                "id": r["uni_id"],
+                "name": pick_localized(r, "name", lang),
+                "city": r["city"],
+                "country_code": r["country_code"],
+            }
+        )
+
+
+def _finalize_career_group(item: dict[str, Any]) -> dict[str, Any]:
+    starts, fives, emps = item.pop("_starts"), item.pop("_fives"), item.pop("_emps")
+    item["salary_start_median_eur"] = _round_salary(median(starts)) if starts else None
+    item["salary_5y_median_eur"] = _round_salary(median(fives)) if fives else None
+    item["employment_rate_6m"] = round(median(emps)) if emps else None
+    return item
+
+
 def list_careers(
     conn: sqlite3.Connection,
     lang: str,
@@ -51,48 +97,8 @@ def list_careers(
 
     grouped: dict[str, dict[str, Any]] = {}
     for r in conn.execute(sql, params).fetchall():
-        item = grouped.setdefault(
-            r["profession_en"],
-            {
-                "profession": pick_localized(r, "profession", lang),
-                "sector": r["sector"],
-                "_starts": [],
-                "_fives": [],
-                "_emps": [],
-                "companies": [],
-                "schools": [],
-            },
-        )
-        if r["salary_start_eur"] is not None:
-            item["_starts"].append(float(r["salary_start_eur"]))
-        if r["salary_5y_eur"] is not None:
-            item["_fives"].append(float(r["salary_5y_eur"]))
-        if r["employment_rate_6m"] is not None:
-            item["_emps"].append(float(r["employment_rate_6m"]))
-        item["companies"].append(
-            {
-                "name": r["company_name"],
-                "country_code": r["country_code"],
-                "salary_start_eur": _round_salary(r["salary_start_eur"]),
-                "salary_5y_eur": _round_salary(r["salary_5y_eur"]),
-            }
-        )
-        if all(s["id"] != r["uni_id"] for s in item["schools"]):
-            item["schools"].append(
-                {
-                    "id": r["uni_id"],
-                    "name": pick_localized(r, "name", lang),
-                    "city": r["city"],
-                    "country_code": r["country_code"],
-                }
-            )
+        _append_career_row(grouped, r, lang)
 
-    careers = []
-    for item in grouped.values():
-        starts, fives, emps = item.pop("_starts"), item.pop("_fives"), item.pop("_emps")
-        item["salary_start_median_eur"] = _round_salary(median(starts)) if starts else None
-        item["salary_5y_median_eur"] = _round_salary(median(fives)) if fives else None
-        item["employment_rate_6m"] = round(median(emps)) if emps else None
-        careers.append(item)
+    careers = [_finalize_career_group(item) for item in grouped.values()]
     careers.sort(key=lambda c: c["salary_start_median_eur"] or 0, reverse=True)
     return careers

@@ -34,6 +34,19 @@ SUPPORTED_LANGS = (
 
 
 
+def _parse_dotenv_line(raw_line: str) -> Optional[tuple[str, str]]:
+    line = raw_line.strip()
+    if line.startswith("export "):
+        line = line[len("export "):].lstrip()
+    if not line or line.startswith("#") or "=" not in line:
+        return None
+    name, val = line.split("=", 1)
+    name, val = name.strip(), val.strip()
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
+        val = val[1:-1]
+    return (name, val) if name and val else None
+
+
 def load_dotenv() -> None:
     """Copy KEY=value lines from .env (repo root, then project/) into os.environ.
 
@@ -43,14 +56,6 @@ def load_dotenv() -> None:
         if not path.is_file():
             continue
         for line in path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if line.startswith("export "):
-                line = line[len("export "):].lstrip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            name, val = line.split("=", 1)
-            name, val = name.strip(), val.strip()
-            if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
-                val = val[1:-1]
-            if name and val and not os.environ.get(name):
-                os.environ[name] = val
+            parsed = _parse_dotenv_line(line)
+            if parsed and not os.environ.get(parsed[0]):
+                os.environ[parsed[0]] = parsed[1]

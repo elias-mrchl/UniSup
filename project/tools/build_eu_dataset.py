@@ -121,21 +121,23 @@ def _get_json(url: str, *, params: dict[str, Any] | None = None, headers: dict[s
 # --------------------------------------------------------------------------- OpenAlex
 
 
-def _reduce_openalex(rec: dict[str, Any]) -> dict[str, Any]:
-    geo = rec.get("geo") or {}
-    ids = rec.get("ids") or {}
-    topics = []
+def _reduce_openalex_topics(rec: dict[str, Any]) -> list[list[Any]]:
+    topics: list[list[Any]] = []
     for t in rec.get("topic_share") or []:
         value = t.get("value")
         if not value:
             continue
-        topics.append(
-            [
-                (t.get("field") or {}).get("display_name") or "",
-                (t.get("subfield") or {}).get("display_name") or "",
-                round(float(value), 5),
-            ]
-        )
+        topics.append([
+            (t.get("field") or {}).get("display_name") or "",
+            (t.get("subfield") or {}).get("display_name") or "",
+            round(float(value), 5),
+        ])
+    return topics
+
+
+def _reduce_openalex(rec: dict[str, Any]) -> dict[str, Any]:
+    geo = rec.get("geo") or {}
+    ids = rec.get("ids") or {}
     return {
         "oa": str(rec.get("id") or "").rsplit("/", 1)[-1],
         "ror": str(ids.get("ror") or rec.get("ror") or "").rsplit("/", 1)[-1],
@@ -154,8 +156,44 @@ def _reduce_openalex(rec: dict[str, Any]) -> dict[str, Any]:
         "lat": geo.get("latitude"),
         "lon": geo.get("longitude"),
         "geoname": geo.get("geonames_city_id") or "",
-        "topics": topics,
+        "topics": _reduce_openalex_topics(rec),
     }
+
+
+def _fetch_openalex_country(cc: str, target: Path) -> None:
+    by_id: dict[str, dict[str, Any]] = {}
+    expected = 0
+    page = 1
+    while True:
+        data = _get_json(
+            OPENALEX_URL,
+            params={
+                "filter": f"country_code:{cc},type:education",
+                "per-page": 200,
+                "select": OPENALEX_SELECT,
+                "sort": "works_count:desc",
+                "page": page,
+            },
+        )
+        expected = int((data.get("meta") or {}).get("count") or 0)
+        results = data.get("results", [])
+        for r in results:
+            reduced = _reduce_openalex(r)
+            by_id[reduced["oa"]] = reduced
+        if len(results) < 200 or len(by_id) >= expected or page >= 50:
+            break
+        page += 1
+        time.sleep(0.2)
+    rows = list(by_id.values())
+    if len(rows) < expected:
+        print(f"[openalex] {cc}: WARNING got {len(rows)} of {expected} (unstable paging); re-run to retry", flush=True)
+        return
+    tmp = target.with_suffix(".tmp")
+    with tmp.open("w", encoding="utf-8") as fh:
+        for r in rows:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    tmp.replace(target)
+    print(f"[openalex] {cc}: {len(rows)} institutions", flush=True)
 
 
 def fetch_openalex(raw_dir: Path, countries: Iterable[str]) -> None:
@@ -166,42 +204,7 @@ def fetch_openalex(raw_dir: Path, countries: Iterable[str]) -> None:
         if target.exists() and target.stat().st_size > 0:
             print(f"[openalex] {cc}: cached", flush=True)
             continue
-        # Plain page-number paging: keyless access reaches the first 10,000 rows,
-        # far above the largest country here (~660). Cursor paging would need an
-        # API key tied to a personal email, which this tool deliberately avoids.
-        by_id: dict[str, dict[str, Any]] = {}
-        expected = 0
-        page = 1
-        while True:
-            data = _get_json(
-                OPENALEX_URL,
-                params={
-                    "filter": f"country_code:{cc},type:education",
-                    "per-page": 200,
-                    "select": OPENALEX_SELECT,
-                    "sort": "works_count:desc",
-                    "page": page,
-                },
-            )
-            expected = int((data.get("meta") or {}).get("count") or 0)
-            results = data.get("results", [])
-            for r in results:
-                reduced = _reduce_openalex(r)
-                by_id[reduced["oa"]] = reduced
-            if len(results) < 200 or len(by_id) >= expected or page >= 50:
-                break
-            page += 1
-            time.sleep(0.2)
-        rows = list(by_id.values())
-        if len(rows) < expected:
-            print(f"[openalex] {cc}: WARNING got {len(rows)} of {expected} (unstable paging); re-run to retry", flush=True)
-            continue
-        tmp = target.with_suffix(".tmp")
-        with tmp.open("w", encoding="utf-8") as fh:
-            for r in rows:
-                fh.write(json.dumps(r, ensure_ascii=False) + "\n")
-        tmp.replace(target)
-        print(f"[openalex] {cc}: {len(rows)} institutions", flush=True)
+        _fetch_openalex_country(cc, target)
 
 
 def load_openalex(raw_dir: Path) -> list[dict[str, Any]]:

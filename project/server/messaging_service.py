@@ -232,6 +232,31 @@ def post_message(
     return 201, {"message": _insert_message(conn, thread_id, user["id"], body)}
 
 
+def _resolve_thread_participants(
+    conn: sqlite3.Connection,
+    owner: str,
+    user: Mapping[str, Any],
+    payload: Mapping[str, Any],
+    lang: str,
+) -> tuple[Optional[tuple[int, int]], Optional[tuple[int, dict[str, Any]]]]:
+    if owner == "student":
+        uni_id = as_int(payload.get("university_id"))
+        if uni_id is None or not conn.execute("SELECT 1 FROM universities WHERE id = ?", (uni_id,)).fetchone():
+            return None, (404, {"error": msg("not_found", lang)})
+        has_school = conn.execute(
+            "SELECT 1 FROM users WHERE role = 'school' AND university_id = ? LIMIT 1", (uni_id,)
+        ).fetchone()
+        if not has_school:
+            return None, (409, {"error": msg("school_unavailable", lang)})
+        return (uni_id, int(user["id"])), None
+    uni_id = school_university_id(user)
+    student_id = as_int(payload.get("student_id"))
+    student = conn.execute("SELECT id FROM users WHERE id = ? AND role = 'student'", (student_id,)).fetchone()
+    if uni_id is None or student_id is None or not student:
+        return None, (404, {"error": msg("not_found", lang)})
+    return (uni_id, student_id), None
+
+
 def start_thread(
     conn: sqlite3.Connection,
     user: Mapping[str, Any],
@@ -246,22 +271,10 @@ def start_thread(
     if invalid:
         return invalid
 
-    if owner == "student":
-        uni_id = as_int(payload.get("university_id"))
-        student_id = user["id"]
-        if uni_id is None or not conn.execute("SELECT 1 FROM universities WHERE id = ?", (uni_id,)).fetchone():
-            return 404, {"error": msg("not_found", lang)}
-        has_school = conn.execute(
-            "SELECT 1 FROM users WHERE role = 'school' AND university_id = ? LIMIT 1", (uni_id,)
-        ).fetchone()
-        if not has_school:
-            return 409, {"error": msg("school_unavailable", lang)}
-    else:
-        uni_id = school_university_id(user)
-        student_id = as_int(payload.get("student_id"))
-        student = conn.execute("SELECT id FROM users WHERE id = ? AND role = 'student'", (student_id,)).fetchone()
-        if student_id is None or not student:
-            return 404, {"error": msg("not_found", lang)}
+    participants, err = _resolve_thread_participants(conn, owner, user, payload, lang)
+    if err or participants is None:
+        return err or (404, {"error": msg("not_found", lang)})
+    uni_id, student_id = participants
 
     thread = conn.execute(
         "SELECT id FROM message_threads WHERE university_id = ? AND student_id = ?", (uni_id, student_id)

@@ -552,41 +552,11 @@ def seed_demo_university_criteria(conn: sqlite3.Connection) -> None:
         r["slug"]: int(r["id"])
         for r in conn.execute("SELECT id, slug FROM universities").fetchall()
     }
-    rows = []
+    rows: list[tuple[Any, ...]] = []
     for slug, prof in demo_profiles.items():
         uid = uni_ids.get(slug)
-        if not uid:
-            continue
-        is_metro = prof.get("city_size_vibe") == "major_metropolis"
-        merged = {
-            "emergency_hardship_funds": True,
-            "curriculum_elective_flexibility": 8,
-            "interdisciplinary_flexibility": True,
-            "mandatory_study_abroad": False,
-            "flexible_attendance_recorded": True,
-            "entry_requirement_type": "grades_only",
-            "safety_walkability_score": 8 if is_metro else 9,
-            "off_campus_rental_ease": 4 if is_metro else 7,
-            "catered_meal_plan_available": True,
-            "housing_proximity_minutes": 25 if is_metro else 12,
-            "essentials_proximity_score": 9 if is_metro else 8,
-            "campus_layout_type": "city_center_scattered" if is_metro else "self_contained_green",
-            "campus_it_wifi_score": 9,
-            "industry_alignment_type": "research_academic",
-            **prof,
-        }
-        for code, val in merged.items():
-            meta = defs.get(code)
-            if not meta:
-                continue
-            cid, vtype = meta
-            rows.append((
-                uid,
-                cid,
-                float(val) if vtype == "numeric" else None,
-                int(bool(val)) if vtype == "boolean" else None,
-                str(val) if vtype in ("enum", "text") else None,
-            ))
+        if uid:
+            rows.extend(_build_demo_criteria_rows(uid, prof, defs))
     if rows:
         conn.executemany(
             """
@@ -596,5 +566,44 @@ def seed_demo_university_criteria(conn: sqlite3.Connection) -> None:
             """,
             rows,
         )
+
+
+def _build_demo_criteria_rows(
+    uid: int,
+    prof: dict[str, Any],
+    defs: dict[str, tuple[int, str]],
+) -> list[tuple[Any, ...]]:
+    is_metro = prof.get("city_size_vibe") == "major_metropolis"
+    merged = {
+        "emergency_hardship_funds": True,
+        "curriculum_elective_flexibility": 8,
+        "interdisciplinary_flexibility": True,
+        "mandatory_study_abroad": False,
+        "flexible_attendance_recorded": True,
+        "entry_requirement_type": "grades_only",
+        "safety_walkability_score": 8 if is_metro else 9,
+        "off_campus_rental_ease": 4 if is_metro else 7,
+        "catered_meal_plan_available": True,
+        "housing_proximity_minutes": 25 if is_metro else 12,
+        "essentials_proximity_score": 9 if is_metro else 8,
+        "campus_layout_type": "city_center_scattered" if is_metro else "self_contained_green",
+        "campus_it_wifi_score": 9,
+        "industry_alignment_type": "research_academic",
+        **prof,
+    }
+    rows: list[tuple[Any, ...]] = []
+    for code, val in merged.items():
+        meta = defs.get(code)
+        if not meta:
+            continue
+        cid, vtype = meta
+        rows.append((
+            uid,
+            cid,
+            float(val) if vtype == "numeric" else None,
+            int(bool(val)) if vtype == "boolean" else None,
+            str(val) if vtype in ("enum", "text") else None,
+        ))
+    return rows
 
 

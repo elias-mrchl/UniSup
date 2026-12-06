@@ -560,6 +560,44 @@ def _uni_matches_place(u: sqlite3.Row, target_fold: str, gaz: places.Gazetteer, 
 TARGET_TOWN_RADIUS_KM = 40.0
 
 
+def _load_psup_places(conn: sqlite3.Connection) -> dict[int, set[str]]:
+    psup_places: dict[int, set[str]] = {}
+    for r in conn.execute(
+        f"SELECT DISTINCT university_id, city, region, department_name FROM parcoursup_formations "
+        f"WHERE university_id IS NOT NULL AND {_latest_psup_clause()}"
+    ).fetchall():
+        bucket = psup_places.setdefault(int(r["university_id"]), set())
+        bucket.update(x for x in (r["city"], r["region"], r["department_name"]) if x)
+    return psup_places
+
+
+def _resolve_single_target(
+    conn: sqlite3.Connection,
+    rows: list[sqlite3.Row],
+    raw: str,
+    country_hint: Optional[str],
+    gaz: Any,
+    psup_places: dict[int, set[str]],
+) -> tuple[list[tuple[float, float]], set[int], bool]:
+    target_fold = fold(raw)
+    if not target_fold:
+        return [], set(), True
+    matched = [u for u in rows if _uni_matches_place(u, target_fold, gaz, psup_places)]
+    hit = places.resolve_home(conn, raw, country_hint)
+    if hit:
+        here = (float(hit["lat"]), float(hit["lon"]))
+        matched = [
+            u for u in matched
+            if u["lat"] is None or u["lon"] is None
+            or _haversine_km(here[0], here[1], float(u["lat"]), float(u["lon"])) <= TARGET_TOWN_RADIUS_KM
+        ]
+    anchors = [(float(u["lat"]), float(u["lon"])) for u in matched if u["lat"] is not None and u["lon"] is not None]
+    if hit:
+        anchors.append((float(hit["lat"]), float(hit["lon"])))
+    inside = {int(u["id"]) for u in matched}
+    return anchors, inside, bool(matched) or bool(hit)
+
+
 def _target_anchors(
     conn: sqlite3.Connection,
     rows: list[sqlite3.Row],
@@ -569,38 +607,13 @@ def _target_anchors(
     """Resolve target towns/regions to (anchor coordinates, ids of universities located there)."""
     notes: list[dict[str, str]] = []
     gaz = places.get_gazetteer()
-    psup_places: dict[int, set[str]] = {}
-    for r in conn.execute(
-        f"SELECT DISTINCT university_id, city, region, department_name FROM parcoursup_formations "
-        f"WHERE university_id IS NOT NULL AND {_latest_psup_clause()}"
-    ).fetchall():
-        bucket = psup_places.setdefault(int(r["university_id"]), set())
-        bucket.update(x for x in (r["city"], r["region"], r["department_name"]) if x)
+    psup_places = _load_psup_places(conn)
     anchors: list[tuple[float, float]] = []
     inside: set[int] = set()
     for raw in targets:
-        target_fold = fold(raw)
-        if not target_fold:
-            continue
-        matched = [u for u in rows if _uni_matches_place(u, target_fold, gaz, psup_places)]
-        hit = places.resolve_home(conn, raw, country_hint)
-        if hit:
-            # A school whose address only mentions the town (Le Touquet-Paris-Plage) or whose
-            # coordinates are far from it is not in it, and must not pull its own surroundings
-            # into the search as an extra centre.
-            here = (float(hit["lat"]), float(hit["lon"]))
-            matched = [
-                u for u in matched
-                if u["lat"] is None or u["lon"] is None
-                or _haversine_km(here[0], here[1], float(u["lat"]), float(u["lon"])) <= TARGET_TOWN_RADIUS_KM
-            ]
-        found = bool(matched) or bool(hit)
-        for u in matched:
-            inside.add(int(u["id"]))
-            if u["lat"] is not None and u["lon"] is not None:
-                anchors.append((float(u["lat"]), float(u["lon"])))
-        if hit:
-            anchors.append((float(hit["lat"]), float(hit["lon"])))
+        t_anchors, t_inside, found = _resolve_single_target(conn, rows, raw, country_hint, gaz, psup_places)
+        anchors.extend(t_anchors)
+        inside |= t_inside
         if not found:
             notes.append({"code": "target_unresolved", "detail": str(raw)})
     # Schools in the same street give the same distances: one anchor per ~1 km cell keeps
@@ -638,6 +651,43 @@ def _has_keyword(words: set[str], keywords: frozenset[str]) -> bool:
     return False
 
 
+def _score_single_field(
+    u: sqlite3.Row,
+    field: str,
+    profile: dict[str, Any],
+    name_tokens: Optional[set[str]],
+    own_name: set[str],
+    category_hint: dict[str, float],
+    specialised: bool,
+    psup_tokens: Optional[set[str]],
+) -> Optional[float]:
+    evidence: list[float] = []
+    direct: list[float] = []
+    share = 0.0
+    if profile:
+        share = float(profile.get(field, 0.0) or 0.0)
+        evidence.append(max(10.0, _profile_fit(share, u["research_works"])) if share > 0 else 10.0)
+    hint = category_hint.get(field)
+    if hint is not None:
+        (direct if hint >= 85.0 else evidence).append(hint)
+    keywords = FIELD_KEYWORDS.get(field, frozenset())
+    if name_tokens is not None and _has_keyword(name_tokens, keywords):
+        direct.append(75.0)
+    if psup_tokens and _has_keyword(psup_tokens, keywords):
+        direct.append(85.0)
+    if own_name & FIELD_SCHOOL_NAMES.get(field, frozenset()):
+        direct.append(90.0)
+    trusted = (
+        not psup_tokens
+        and int(u["research_works"] or 0) >= MIN_RESEARCH_WORKS
+        and (share >= MAJOR_RESEARCH_SHARE or (not specialised and str(u["country_code"] or "").upper() != "FR"))
+    )
+    if evidence and not direct and not trusted:
+        evidence = [min(max(evidence), INDIRECT_FIT_CAP)]
+    combined = evidence + direct
+    return max(combined) if combined else None
+
+
 def _best_field_fit(u: sqlite3.Row, fields: list[str], psup_tokens: Optional[set[str]]) -> Optional[float]:
     """0-100 fit of one university for the best of the requested study fields.
 
@@ -657,40 +707,12 @@ def _best_field_fit(u: sqlite3.Row, fields: list[str], psup_tokens: Optional[set
     category_hint = CATEGORY_FIELD_HINT.get(u["category_code"], {})
     specialised = u["category_code"] in CATEGORY_FIELD_HINT
 
-    best: Optional[float] = None
-    for field in fields:
-        evidence: list[float] = []  # indirect: research output, secondary category hints
-        direct: list[float] = []  # what the school teaches or calls itself
-        share = 0.0
-        if profile:
-            share = float(profile.get(field, 0.0) or 0.0)
-            # A field absent from the research mix is weak evidence (teaching != publishing).
-            evidence.append(max(10.0, _profile_fit(share, u["research_works"])) if share > 0 else 10.0)
-        hint = category_hint.get(field)
-        if hint is not None:
-            (direct if hint >= 85.0 else evidence).append(hint)
-        keywords = FIELD_KEYWORDS.get(field, frozenset())
-        if name_tokens is not None and _has_keyword(name_tokens, keywords):
-            direct.append(75.0)
-        if psup_tokens and _has_keyword(psup_tokens, keywords):
-            direct.append(85.0)
-        if own_name & FIELD_SCHOOL_NAMES.get(field, frozenset()):
-            direct.append(90.0)
-        # Publishing in a field is not teaching it (a business school writes computer-science
-        # papers), and a category's side fields are guesses. On their own they stay under the bar,
-        # unless the field is a big part of the school's research.
-        # A big foreign university's research mix is all we know about it, and it publishes in
-        # everything it teaches. A French school that teaches the field is on Parcoursup.
-        trusted = not psup_tokens and int(u["research_works"] or 0) >= MIN_RESEARCH_WORKS and (
-            share >= MAJOR_RESEARCH_SHARE or (not specialised and str(u["country_code"] or "").upper() != "FR")
-        )
-        if evidence and not direct and not trusted:
-            evidence = [min(max(evidence), INDIRECT_FIT_CAP)]
-        evidence += direct
-        if evidence:
-            score = max(evidence)
-            best = score if best is None else max(best, score)
-    return best
+    scores = [
+        s
+        for field in fields
+        if (s := _score_single_field(u, field, profile, name_tokens, own_name, category_hint, specialised, psup_tokens)) is not None
+    ]
+    return max(scores) if scores else None
 
 
 def _psup_tokens_by_uni(conn: sqlite3.Connection) -> dict[int, set[str]]:
@@ -716,6 +738,25 @@ def _psup_tokens_by_uni(conn: sqlite3.Connection) -> dict[int, set[str]]:
 # --------------------------------------------------------------------------------------
 
 
+def _resolve_pref_target(
+    p: Mapping[str, Any], cdef: sqlite3.Row, vtype: int, enum_opts: list[str], enforce: int
+) -> Optional[tuple[float, int]]:
+    if vtype == CRIT_TYPE_BOOL:
+        return None if p.get("target_bool") is None else (0.0, int(bool(p["target_bool"])))
+    if vtype == CRIT_TYPE_ENUM:
+        raw_enum = p.get("target_text") if p.get("target_text") is not None else p.get("target_num")
+        idx = _enum_index(enum_opts, raw_enum)
+        return None if idx < 0 else (idx, 0)
+    if p.get("target_num") is not None:
+        return float(p["target_num"]), 0
+    hib = int(cdef["higher_is_better"])
+    if hib > 0 and cdef["max_val"] is not None:
+        return float(cdef["max_val"]), 0
+    if hib < 0 and cdef["min_val"] is not None:
+        return float(cdef["min_val"]), 0
+    return (0.0, 0) if enforce else None
+
+
 def _build_single_c_pref(
     p: Mapping[str, Any],
     cdef: sqlite3.Row,
@@ -725,28 +766,11 @@ def _build_single_c_pref(
     vtype = _map_value_type(cdef["value_type"])
     min_b, max_b = p.get("min_bound"), p.get("max_bound")
     enforce = 1 if (min_b is not None or max_b is not None) else 0
-    span = 100.0
-    if cdef["min_val"] is not None and cdef["max_val"] is not None:
-        span = max(1.0, float(cdef["max_val"]) - float(cdef["min_val"]))
-
-    t_num, b_val = 0.0, 0
-    if vtype == CRIT_TYPE_BOOL:
-        if p.get("target_bool") is None:
-            return None
-        b_val = int(bool(p["target_bool"]))
-    elif vtype == CRIT_TYPE_ENUM:
-        raw_enum = p.get("target_text") if p.get("target_text") is not None else p.get("target_num")
-        t_num = _enum_index(enum_opts, raw_enum)
-        if t_num < 0:
-            return None
-    elif p.get("target_num") is not None:
-        t_num = float(p["target_num"])
-    elif int(cdef["higher_is_better"]) > 0 and cdef["max_val"] is not None:
-        t_num = float(cdef["max_val"])
-    elif int(cdef["higher_is_better"]) < 0 and cdef["min_val"] is not None:
-        t_num = float(cdef["min_val"])
-    elif not enforce:
+    span = max(1.0, float(cdef["max_val"]) - float(cdef["min_val"])) if (cdef["min_val"] is not None and cdef["max_val"] is not None) else 100.0
+    resolved = _resolve_pref_target(p, cdef, vtype, enum_opts, enforce)
+    if resolved is None:
         return None
+    t_num, b_val = resolved
 
     return CQueryPref(
         criterion_id=cid,
@@ -760,6 +784,15 @@ def _build_single_c_pref(
         max_bound=float(max_b) if max_b is not None else 1e12,
         scale_span=span,
     )
+
+
+def _lookup_pref_cdef(p: Mapping[str, Any], defs_by_id: dict[int, Any], defs_by_code: dict[str, Any]) -> Any:
+    raw_cid = p.get("criterion_id")
+    if raw_cid is None:
+        return defs_by_code.get(str(p.get("code", "")))
+    if isinstance(raw_cid, bool):
+        return None
+    return defs_by_id.get(int(raw_cid))
 
 
 def _build_c_prefs(
@@ -776,9 +809,7 @@ def _build_c_prefs(
     if raw_prefs is None and user is not None:
         raw_prefs = [
             dict(r)
-            for r in conn.execute(
-                "SELECT * FROM user_preferences WHERE user_id = ?", (user["id"],)
-            ).fetchall()
+            for r in conn.execute("SELECT * FROM user_preferences WHERE user_id = ?", (user["id"],)).fetchall()
         ]
 
     parsed: list[CQueryPref] = []
@@ -786,13 +817,7 @@ def _build_c_prefs(
         if not isinstance(p, Mapping):
             continue
         try:
-            raw_cid = p.get("criterion_id")
-            if raw_cid is not None:
-                if isinstance(raw_cid, bool):
-                    continue
-                cdef = defs_by_id.get(int(raw_cid))
-            else:
-                cdef = defs_by_code.get(str(p.get("code", "")))
+            cdef = _lookup_pref_cdef(p, defs_by_id, defs_by_code)
             if not cdef:
                 continue
             built = _build_single_c_pref(p, cdef, enum_cache.get(int(cdef["id"]), []))
@@ -828,6 +853,71 @@ def _fallback_value(u: sqlite3.Row, code: str) -> Optional[float]:
     return float(value) if value is not None else None
 
 
+def _load_uni_criteria_values(
+    conn: sqlite3.Connection, uni_ids: set[int], real_ids: set[int]
+) -> dict[int, list[sqlite3.Row]]:
+    vals_by_uni: dict[int, list[sqlite3.Row]] = {}
+    if not real_ids:
+        return vals_by_uni
+    placeholders = ",".join("?" for _ in real_ids)
+    sql = f"SELECT * FROM university_criteria_values WHERE criterion_id IN ({placeholders})"
+    for vr in conn.execute(sql, tuple(real_ids)).fetchall():
+        uid = int(vr["university_id"])
+        if uid in uni_ids:
+            vals_by_uni.setdefault(uid, []).append(vr)
+    return vals_by_uni
+
+
+def _stored_criterion_val(
+    vr: sqlite3.Row, cdef: Any, enum_cache: dict[int, list[str]]
+) -> Optional[CCriterionVal]:
+    cid = int(vr["criterion_id"])
+    vtype = _map_value_type(cdef["value_type"]) if cdef else CRIT_TYPE_NUM
+    missing = (
+        (vtype == CRIT_TYPE_NUM and vr["num_value"] is None)
+        or (vtype == CRIT_TYPE_BOOL and vr["bool_value"] is None)
+        or (vtype == CRIT_TYPE_ENUM and vr["text_value"] is None)
+    )
+    if missing:
+        return None
+    num_val = float(vr["num_value"]) if vr["num_value"] is not None else 0.0
+    if vtype == CRIT_TYPE_ENUM:
+        num_val = _enum_index(enum_cache.get(cid, []), vr["text_value"])
+    return CCriterionVal(
+        criterion_id=cid,
+        value_type=vtype,
+        num_val=num_val,
+        bool_val=int(vr["bool_value"]) if vr["bool_value"] is not None else 0,
+    )
+
+
+def _build_uni_criteria_list(
+    u: sqlite3.Row,
+    stored_rows: list[sqlite3.Row],
+    real_ids: set[int],
+    defs_by_id: dict[int, Any],
+    enum_cache: dict[int, list[str]],
+    pseudo_values: dict[int, dict[int, float]],
+) -> list[CCriterionVal]:
+    uid = int(u["id"])
+    built: list[CCriterionVal] = []
+    have: set[int] = set()
+    for vr in stored_rows:
+        cv = _stored_criterion_val(vr, defs_by_id.get(int(vr["criterion_id"])), enum_cache)
+        if cv is not None:
+            built.append(cv)
+            have.add(int(vr["criterion_id"]))
+    for cid in real_ids - have:
+        cdef = defs_by_id.get(cid)
+        fb = _fallback_value(u, cdef["code"]) if cdef else None
+        if fb is not None:
+            built.append(CCriterionVal(criterion_id=cid, value_type=CRIT_TYPE_NUM, num_val=fb, bool_val=0))
+    for pseudo_id, per_uni in pseudo_values.items():
+        if uid in per_uni:
+            built.append(CCriterionVal(criterion_id=pseudo_id, value_type=CRIT_TYPE_NUM, num_val=per_uni[uid], bool_val=0))
+    return built
+
+
 def _build_c_universities(
     conn: sqlite3.Connection,
     uni_rows: list[sqlite3.Row],
@@ -838,52 +928,13 @@ def _build_c_universities(
 ) -> tuple[Any, list[Any]]:
     uni_ids = {int(u["id"]) for u in uni_rows}
     real_ids = {cid for cid in pref_crit_ids if cid > 0}
-    vals_by_uni: dict[int, list[sqlite3.Row]] = {}
-    if real_ids:
-        placeholders = ",".join("?" for _ in real_ids)
-        sql = f"SELECT * FROM university_criteria_values WHERE criterion_id IN ({placeholders})"
-        for vr in conn.execute(sql, tuple(real_ids)).fetchall():
-            uid = int(vr["university_id"])
-            if uid in uni_ids:
-                vals_by_uni.setdefault(uid, []).append(vr)
+    vals_by_uni = _load_uni_criteria_values(conn, uni_ids, real_ids)
 
     c_unis = (CUniversityItem * len(uni_rows))()
     keepalive: list[Any] = []
     for idx, u in enumerate(uni_rows):
         uid = int(u["id"])
-        built: list[CCriterionVal] = []
-        have: set[int] = set()
-        for vr in vals_by_uni.get(uid, []):
-            cid = int(vr["criterion_id"])
-            cdef = defs_by_id.get(cid)
-            vtype = _map_value_type(cdef["value_type"]) if cdef else CRIT_TYPE_NUM
-            # A stored row with no value of its own is unknown, not zero.
-            if vtype == CRIT_TYPE_NUM and vr["num_value"] is None:
-                continue
-            if vtype == CRIT_TYPE_BOOL and vr["bool_value"] is None:
-                continue
-            if vtype == CRIT_TYPE_ENUM and vr["text_value"] is None:
-                continue
-            num_val = float(vr["num_value"]) if vr["num_value"] is not None else 0.0
-            if vtype == CRIT_TYPE_ENUM:
-                num_val = _enum_index(enum_cache.get(cid, []), vr["text_value"])
-            built.append(
-                CCriterionVal(
-                    criterion_id=cid,
-                    value_type=vtype,
-                    num_val=num_val,
-                    bool_val=int(vr["bool_value"]) if vr["bool_value"] is not None else 0,
-                )
-            )
-            have.add(cid)
-        for cid in real_ids - have:
-            cdef = defs_by_id.get(cid)
-            fb = _fallback_value(u, cdef["code"]) if cdef else None
-            if fb is not None:
-                built.append(CCriterionVal(criterion_id=cid, value_type=CRIT_TYPE_NUM, num_val=fb, bool_val=0))
-        for pseudo_id, per_uni in pseudo_values.items():
-            if uid in per_uni:
-                built.append(CCriterionVal(criterion_id=pseudo_id, value_type=CRIT_TYPE_NUM, num_val=per_uni[uid], bool_val=0))
+        built = _build_uni_criteria_list(u, vals_by_uni.get(uid, []), real_ids, defs_by_id, enum_cache, pseudo_values)
         c_vals = (CCriterionVal * max(1, len(built)))()
         for j, cv in enumerate(built):
             c_vals[j] = cv
@@ -972,6 +1023,240 @@ def _string_list(payload: Mapping[str, Any], key: str) -> Optional[list[str]]:
     return [str(x).strip()[:120] for x in raw if str(x).strip()]
 
 
+def _parse_int_list(raw: Any, max_len: int, min_val: int) -> list[int]:
+    if not isinstance(raw, list):
+        return []
+    out: list[int] = []
+    for x in raw[:max_len]:
+        if min_val == 0:
+            parsed = _parse_int_range(x, 0, _C_INT_MAX)
+            if parsed is not None:
+                out.append(parsed)
+        elif isinstance(x, int) and not isinstance(x, bool) and min_val <= x <= _C_INT_MAX:
+            out.append(x)
+    return out
+
+
+def _parse_country_and_category_filters(payload: Mapping[str, Any]) -> Optional[tuple[list[int], list[str]]]:
+    c_category_id = -1
+    if payload.get("category_id") is not None:
+        c_category_id = _parse_int_range(payload.get("category_id"), 0, _C_INT_MAX)
+        if c_category_id is None:
+            return None
+    cat_ids = [c_category_id] if c_category_id >= 0 else _parse_int_list(payload.get("category_ids"), 50, 0)
+    raw_countries = payload.get("country_codes")
+    country_codes = [c for c in (normalize_country(x) for x in raw_countries) if c] if isinstance(raw_countries, list) else []
+    single_country = normalize_country(payload.get("country_code") or "")
+    if single_country and single_country not in country_codes:
+        country_codes.append(single_country)
+    return cat_ids, country_codes
+
+
+def _parse_search_params(payload: Mapping[str, Any], user: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
+    limit = _parse_int_range(payload.get("limit", 50), 1, MAX_RESULTS)
+    diplomas = _string_list(payload, "diplomas")
+    fields = _string_list(payload, "fields")
+    target_cities = _string_list(payload, "target_cities")
+    cat_country = _parse_country_and_category_filters(payload)
+    if limit is None or diplomas is None or fields is None or target_cities is None or cat_country is None:
+        return None
+    cat_ids, country_codes = cat_country
+
+    prefer_city = str(payload.get("prefer_city") or "").strip()
+    if prefer_city and prefer_city not in target_cities:
+        target_cities.append(prefer_city)
+
+    present, raw_dist = _first_present(payload, "max_distance_km")
+    max_dist: Optional[float] = None
+    if present and raw_dist is not None:
+        max_dist = _parse_finite_float(raw_dist)
+        if max_dist is None or max_dist < 0:
+            return None
+
+    student_grade = _parse_search_grade(payload, user)
+    max_budget = _parse_search_budget(payload, user)
+    if student_grade is None or max_budget is None:
+        return None
+
+    pub_raw = payload.get("is_public")
+    return {
+        "limit": limit,
+        "diplomas": diplomas,
+        "fields": fields,
+        "target_cities": target_cities,
+        "cat_ids": cat_ids,
+        "country_codes": country_codes,
+        "max_dist": max_dist,
+        "student_grade": student_grade,
+        "max_budget": max_budget,
+        "public_filter": -1 if pub_raw is None else (1 if pub_raw in (True, 1, "1", "true", "True") else 0),
+        "uni_ids": _parse_int_list(payload.get("university_ids"), 200, 1),
+    }
+
+
+def _parse_search_grade(payload: Mapping[str, Any], user: Optional[Mapping[str, Any]]) -> Optional[float]:
+    grade_present, raw_grade = _first_present(payload, "student_grade", "grade_avg")
+    if not grade_present and user is not None:
+        raw_grade = user.get("grade_avg")
+        grade_scale = None
+    else:
+        grade_scale = payload.get("grade_scale") or payload.get("student_grade_max")
+    if raw_grade is None:
+        return -1.0
+    g_val = _parse_finite_float(raw_grade)
+    return _grade_to_scale20(g_val, grade_scale) if g_val is not None else None
+
+
+def _parse_search_budget(payload: Mapping[str, Any], user: Optional[Mapping[str, Any]]) -> Optional[float]:
+    budget_present, raw_budget = _first_present(payload, "max_budget_eur", "budget_max_eur")
+    if not budget_present and user is not None:
+        raw_budget = user.get("budget_max_eur")
+    if raw_budget is None:
+        return -1.0
+    b_val = _parse_finite_float(raw_budget)
+    return b_val if (b_val is not None and b_val >= 0) else None
+
+
+def _dist_from_point(point: tuple[float, float], u: sqlite3.Row) -> Optional[float]:
+    if u["lat"] is None or u["lon"] is None:
+        return None
+    return round(_haversine_km(point[0], point[1], float(u["lat"]), float(u["lon"])), 1)
+
+
+def _compute_distances(
+    uni_rows: list[sqlite3.Row],
+    home: Optional[dict[str, Any]],
+    anchors: list[tuple[float, float]],
+    inside_targets: set[int],
+) -> tuple[dict[int, float], dict[int, float]]:
+    home_point = (float(home["lat"]), float(home["lon"])) if home else None
+    home_dist: dict[int, float] = {}
+    if home_point:
+        for u in uni_rows:
+            if (d := _dist_from_point(home_point, u)) is not None:
+                home_dist[int(u["id"])] = d
+    anchor_dist: dict[int, float] = {}
+    if anchors:
+        for u in uni_rows:
+            uid = int(u["id"])
+            if uid in inside_targets:
+                anchor_dist[uid] = 0.0
+            elif (ds := [d for d in (_dist_from_point(a, u) for a in anchors) if d is not None]):
+                anchor_dist[uid] = min(ds)
+    return home_dist, anchor_dist
+
+
+def _apply_distance_bound(
+    uni_rows: list[sqlite3.Row],
+    max_dist: Optional[float],
+    home: Optional[dict[str, Any]],
+    anchors: list[tuple[float, float]],
+    home_dist: dict[int, float],
+    anchor_dist: dict[int, float],
+    payload: Mapping[str, Any],
+    user: Optional[Mapping[str, Any]],
+    country_codes: list[str],
+    meta: dict[str, Any],
+    notes: list[dict[str, str]],
+) -> list[sqlite3.Row]:
+    if max_dist is None:
+        return uni_rows
+    if not home and not anchors:
+        fallback_country = normalize_country(payload.get("home_country") or (user.get("home_country") if user else "") or "")
+        if fallback_country and not country_codes:
+            notes.append({"code": "distance_bound_country", "detail": fallback_country})
+            return [u for u in uni_rows if str(u["country_code"] or "").upper() == fallback_country]
+        if not country_codes:
+            notes.append({"code": "distance_bound_unresolved", "detail": ""})
+            return []
+        notes.append({"code": "distance_bound_country", "detail": ",".join(country_codes)})
+        return uni_rows
+    bound_source = home_dist if home else anchor_dist
+    before = len(uni_rows)
+    kept = [u for u in uni_rows if bound_source.get(int(u["id"]), math.inf) <= max_dist]
+    if before - len(kept) > 0:
+        meta["excluded_by_distance"] = before - len(kept)
+    return kept
+
+
+def _add_location_pseudo(
+    payload: Mapping[str, Any],
+    score_dist: dict[int, float],
+    max_dist: Optional[float],
+    anchors: list[tuple[float, float]],
+    pseudo_prefs: list[CQueryPref],
+    pseudo_values: dict[int, dict[int, float]],
+) -> None:
+    if not score_dist:
+        return
+    stated = max_dist is not None or bool(anchors)
+    _, raw_imp = _first_present(payload, "distance_importance")
+    weight = _parse_finite_float(raw_imp)
+    if weight is None:
+        weight = DEFAULT_LOCATION_WEIGHT_STATED if stated else DEFAULT_LOCATION_WEIGHT
+    weight = max(0.0, min(5.0, weight))
+    if weight > 0:
+        pseudo_values[PSEUDO_LOCATION_ID] = {uid: _location_score(d) for uid, d in score_dist.items()}
+        pseudo_prefs.append(CQueryPref(PSEUDO_LOCATION_ID, CRIT_TYPE_NUM, 100.0, 0, weight, 1, 0, -1e12, 1e12, 100.0))
+
+
+def _add_field_pseudo(
+    conn: sqlite3.Connection,
+    uni_rows: list[sqlite3.Row],
+    payload: Mapping[str, Any],
+    fields: list[str],
+    pseudo_prefs: list[CQueryPref],
+    pseudo_values: dict[int, dict[int, float]],
+) -> list[sqlite3.Row]:
+    if not fields:
+        return uni_rows
+    _, raw_fimp = _first_present(payload, "fields_importance")
+    fweight = _parse_finite_float(raw_fimp)
+    fweight = DEFAULT_FIELD_WEIGHT if fweight is None else max(0.0, min(5.0, fweight))
+    if fweight <= 0:
+        return uni_rows
+    psup = _psup_tokens_by_uni(conn)
+    fit_by_uni = {
+        int(u["id"]): fit
+        for u in uni_rows
+        if (fit := _best_field_fit(u, fields, psup.get(int(u["id"])))) is not None
+    }
+    pseudo_values[PSEUDO_FIELD_ID] = fit_by_uni
+    min_fit = _parse_finite_float(payload.get("min_field_fit"))
+    if min_fit is not None and min_fit > 0:
+        uni_rows = [u for u in uni_rows if fit_by_uni.get(int(u["id"]), 0.0) >= min_fit]
+    if uni_rows:
+        pseudo_prefs.append(CQueryPref(PSEUDO_FIELD_ID, CRIT_TYPE_NUM, 100.0, 0, fweight, 1, 0, -1e12, 1e12, 100.0))
+    return uni_rows
+
+
+def _format_c_search_results(
+    c_results: Any,
+    matched: int,
+    limit: int,
+    uni_rows: list[sqlite3.Row],
+    lang: str,
+    home_dist: dict[int, float],
+    anchor_dist: dict[int, float],
+    pseudo_values: dict[int, dict[int, float]],
+) -> list[dict[str, Any]]:
+    uni_map = {int(u["id"]): u for u in uni_rows}
+    field_fits = pseudo_values.get(PSEUDO_FIELD_ID, {})
+    results = []
+    for i in range(min(matched, limit)):
+        res = c_results[i]
+        uid = int(res.university_id)
+        extras: dict[str, Any] = {}
+        if uid in home_dist:
+            extras["distance_km"] = home_dist[uid]
+        if uid in anchor_dist:
+            extras["target_distance_km"] = anchor_dist[uid]
+        if uid in field_fits:
+            extras["field_fit"] = round(field_fits[uid], 1)
+        results.append(_format_result(res, uni_map[uid], lang, extras))
+    return results
+
+
 def run_c_search(
     conn: sqlite3.Connection,
     payload: Mapping[str, Any],
@@ -982,236 +1267,57 @@ def run_c_search(
     lib = load_c_engine()
     if lib is None:
         return 503, {"error": msg("c_engine_unavailable", lang)}
-    bad = (400, {"error": msg("bad_request", lang)})
+    params = _parse_search_params(payload, user)
+    if params is None:
+        return 400, {"error": msg("bad_request", lang)}
 
-    # Up to 1,000: the Explore list shows every school in a big city (Paris has ~650).
-    limit = _parse_int_range(payload.get("limit", 50), 1, MAX_RESULTS)
-    if limit is None:
-        return bad
-
-    c_category_id = -1
-    if payload.get("category_id") is not None:
-        c_category_id = _parse_int_range(payload.get("category_id"), 0, _C_INT_MAX)
-        if c_category_id is None:
-            return bad
-
-    diplomas = _string_list(payload, "diplomas")
-    fields = _string_list(payload, "fields")
-    target_cities = _string_list(payload, "target_cities")
-    if diplomas is None or fields is None or target_cities is None:
-        return bad
-    prefer_city = str(payload.get("prefer_city") or "").strip()
-    if prefer_city and prefer_city not in target_cities:
-        target_cities.append(prefer_city)  # legacy parameter: same meaning as a target town
-
-    raw_cat_ids = payload.get("category_ids")
-    cat_ids: list[int] = []
-    if isinstance(raw_cat_ids, list):
-        for x in raw_cat_ids[:50]:
-            parsed_cid = _parse_int_range(x, 0, _C_INT_MAX)
-            if parsed_cid is not None:
-                cat_ids.append(parsed_cid)
-    if c_category_id >= 0:
-        cat_ids = [c_category_id]
-    country_codes: list[str] = []
-    raw_countries = payload.get("country_codes")
-    if isinstance(raw_countries, list):
-        country_codes = [c for c in (normalize_country(x) for x in raw_countries) if c]
-    single_country = normalize_country(payload.get("country_code") or "")
-    if single_country and single_country not in country_codes:
-        country_codes.append(single_country)
-
-    # ---- numeric parameters -------------------------------------------------------
-    present, raw_dist = _first_present(payload, "max_distance_km")
-    max_dist: Optional[float] = None
-    if present and raw_dist is not None:
-        max_dist = _parse_finite_float(raw_dist)
-        if max_dist is None or max_dist < 0:
-            return bad
-
-    student_grade = -1.0
-    grade_present, raw_grade = _first_present(payload, "student_grade", "grade_avg")
-    if not grade_present and user is not None:
-        raw_grade = user.get("grade_avg")
-        grade_scale = None
-    else:
-        grade_scale = payload.get("grade_scale") or payload.get("student_grade_max")
-    if raw_grade is not None:
-        g_val = _parse_finite_float(raw_grade)
-        if g_val is None:
-            return bad
-        g20 = _grade_to_scale20(g_val, grade_scale)
-        if g20 is None:
-            return bad
-        student_grade = g20
-
-    max_budget = -1.0
-    budget_present, raw_budget = _first_present(payload, "max_budget_eur", "budget_max_eur")
-    if not budget_present and user is not None:
-        raw_budget = user.get("budget_max_eur")
-    if raw_budget is not None:
-        b_val = _parse_finite_float(raw_budget)
-        if b_val is None or b_val < 0:
-            return bad
-        max_budget = b_val
-
-    pub_raw = payload.get("is_public")
-    public_filter = -1 if pub_raw is None else (1 if pub_raw in (True, 1, "1", "true", "True") else 0)
-
-    # ---- candidates ----------------------------------------------------------------
-    raw_uni_ids = payload.get("university_ids")
-    uni_ids: list[int] = []
-    if isinstance(raw_uni_ids, list):
-        for x in raw_uni_ids[:200]:
-            if isinstance(x, int) and not isinstance(x, bool) and 1 <= x <= _C_INT_MAX:
-                uni_ids.append(x)
-    uni_rows = _fetch_candidates(conn, str(payload.get("query", "")).strip(), cat_ids, country_codes, uni_ids)
-    considered = len(uni_rows)
+    uni_rows = _fetch_candidates(conn, str(payload.get("query", "")).strip(), params["cat_ids"], params["country_codes"], params["uni_ids"])
     notes: list[dict[str, str]] = []
-    meta: dict[str, Any] = {"considered": considered, "notes": notes, "home": None}
-    if diplomas:
-        uni_rows = _diploma_filter(conn, uni_rows, diplomas)
+    meta: dict[str, Any] = {"considered": len(uni_rows), "notes": notes, "home": None}
+    if params["diplomas"]:
+        uni_rows = _diploma_filter(conn, uni_rows, params["diplomas"])
+    empty_resp = {"engine": "c", "count": 0, "total_matched": 0, "results": [], "meta": meta}
     if not uni_rows:
-        return 200, {"engine": "c", "count": 0, "total_matched": 0, "results": [], "meta": meta}
+        return 200, empty_resp
 
-    # ---- location ------------------------------------------------------------------
     home, home_notes = _resolve_home(conn, payload, user)
     notes.extend(home_notes)
-    meta["home"] = (
-        {k: home[k] for k in ("name", "country", "lat", "lon", "source", "ambiguous")} if home else None
-    )
-    country_hint = country_codes[0] if len(country_codes) == 1 else (home["country"] if home else None)
+    meta["home"] = {k: home[k] for k in ("name", "country", "lat", "lon", "source", "ambiguous")} if home else None
+    country_hint = params["country_codes"][0] if len(params["country_codes"]) == 1 else (home["country"] if home else None)
     anchors, inside_targets, target_notes = (
-        _target_anchors(conn, uni_rows, target_cities, country_hint or None) if target_cities else ([], set(), [])
+        _target_anchors(conn, uni_rows, params["target_cities"], country_hint or None) if params["target_cities"] else ([], set(), [])
     )
     notes.extend(target_notes)
 
-    def dist_from(point: tuple[float, float], u: sqlite3.Row) -> Optional[float]:
-        if u["lat"] is None or u["lon"] is None:
-            return None
-        return round(_haversine_km(point[0], point[1], float(u["lat"]), float(u["lon"])), 1)
+    home_dist, anchor_dist = _compute_distances(uni_rows, home, anchors, inside_targets)
+    uni_rows = _apply_distance_bound(
+        uni_rows, params["max_dist"], home, anchors, home_dist, anchor_dist, payload, user, params["country_codes"], meta, notes
+    )
+    if not uni_rows:
+        return 200, empty_resp
 
-    home_point = (float(home["lat"]), float(home["lon"])) if home else None
-    home_dist: dict[int, float] = {}
-    if home_point:
-        for u in uni_rows:
-            d = dist_from(home_point, u)
-            if d is not None:
-                home_dist[int(u["id"])] = d
-
-    anchor_dist: dict[int, float] = {}
-    if anchors:
-        for u in uni_rows:
-            uid = int(u["id"])
-            if uid in inside_targets:
-                anchor_dist[uid] = 0.0
-                continue
-            ds = [d for d in (dist_from(a, u) for a in anchors) if d is not None]
-            if ds:
-                anchor_dist[uid] = min(ds)
-
-    # Hard distance bound: home first (that is what "how far from home" asks), else the targets.
-    if max_dist is not None:
-        bound_source = home_dist if home_point else anchor_dist
-        if not home_point and not anchors:
-            # A radius was asked for but there is nothing to measure from. Never widen that to
-            # all of Europe: keep the student's own country, or return nothing if it is unknown.
-            fallback_country = normalize_country(
-                payload.get("home_country") or (user.get("home_country") if user else "") or ""
-            )
-            if fallback_country and not country_codes:
-                uni_rows = [u for u in uni_rows if str(u["country_code"] or "").upper() == fallback_country]
-                notes.append({"code": "distance_bound_country", "detail": fallback_country})
-            elif not country_codes:
-                notes.append({"code": "distance_bound_unresolved", "detail": ""})
-                return 200, {"engine": "c", "count": 0, "total_matched": 0, "results": [], "meta": meta}
-            else:
-                notes.append({"code": "distance_bound_country", "detail": ",".join(country_codes)})
-            if not uni_rows:
-                return 200, {"engine": "c", "count": 0, "total_matched": 0, "results": [], "meta": meta}
-        else:
-            before = len(uni_rows)
-            uni_rows = [u for u in uni_rows if bound_source.get(int(u["id"]), math.inf) <= max_dist]
-            if before - len(uni_rows) > 0:
-                meta["excluded_by_distance"] = before - len(uni_rows)
-            if not uni_rows:
-                return 200, {"engine": "c", "count": 0, "total_matched": 0, "results": [], "meta": meta}
-
-    # ---- pseudo-criteria -----------------------------------------------------------
     pseudo_prefs: list[CQueryPref] = []
     pseudo_values: dict[int, dict[int, float]] = {}
-    score_dist = anchor_dist if anchors else home_dist
-    if score_dist:
-        stated = max_dist is not None or bool(anchors)
-        _, raw_imp = _first_present(payload, "distance_importance")
-        weight = _parse_finite_float(raw_imp)
-        if weight is None:
-            weight = DEFAULT_LOCATION_WEIGHT_STATED if stated else DEFAULT_LOCATION_WEIGHT
-        weight = max(0.0, min(5.0, weight))
-        if weight > 0:
-            pseudo_values[PSEUDO_LOCATION_ID] = {uid: _location_score(d) for uid, d in score_dist.items()}
-            pseudo_prefs.append(
-                CQueryPref(PSEUDO_LOCATION_ID, CRIT_TYPE_NUM, 100.0, 0, weight, 1, 0, -1e12, 1e12, 100.0)
-            )
-    if fields:
-        _, raw_fimp = _first_present(payload, "fields_importance")
-        fweight = _parse_finite_float(raw_fimp)
-        fweight = DEFAULT_FIELD_WEIGHT if fweight is None else max(0.0, min(5.0, fweight))
-        if fweight > 0:
-            psup = _psup_tokens_by_uni(conn)
-            fit_by_uni: dict[int, float] = {}
-            for u in uni_rows:
-                fit = _best_field_fit(u, fields, psup.get(int(u["id"])))
-                if fit is not None:
-                    fit_by_uni[int(u["id"])] = fit
-            pseudo_values[PSEUDO_FIELD_ID] = fit_by_uni
-            # Lookup mode: "schools that teach this field", not just "rank by field"
-            min_fit = _parse_finite_float(payload.get("min_field_fit"))
-            if min_fit is not None and min_fit > 0:
-                uni_rows = [u for u in uni_rows if fit_by_uni.get(int(u["id"]), 0.0) >= min_fit]
-                if not uni_rows:
-                    return 200, {"engine": "c", "count": 0, "total_matched": 0, "results": [], "meta": meta}
-            pseudo_prefs.append(
-                CQueryPref(PSEUDO_FIELD_ID, CRIT_TYPE_NUM, 100.0, 0, fweight, 1, 0, -1e12, 1e12, 100.0)
-            )
+    _add_location_pseudo(payload, anchor_dist if anchors else home_dist, params["max_dist"], anchors, pseudo_prefs, pseudo_values)
+    uni_rows = _add_field_pseudo(conn, uni_rows, payload, params["fields"], pseudo_prefs, pseudo_values)
+    if not uni_rows:
+        return 200, empty_resp
 
-    # ---- dynamic user criteria -----------------------------------------------------
     defs_by_id, defs_by_code, enum_cache = _load_criteria_meta(conn)
-    user_prefs = _build_c_prefs(conn, payload, user, defs_by_id, defs_by_code, enum_cache)
-    all_prefs = user_prefs + pseudo_prefs
+    all_prefs = _build_c_prefs(conn, payload, user, defs_by_id, defs_by_code, enum_cache) + pseudo_prefs
     c_prefs = (CQueryPref * max(1, len(all_prefs)))()
     for i, cp in enumerate(all_prefs):
         c_prefs[i] = cp
-    pref_ids = {cp.criterion_id for cp in all_prefs}
-
-    c_unis, _keepalive = _build_c_universities(conn, uni_rows, defs_by_id, enum_cache, pref_ids, pseudo_values)
+    c_unis, _keepalive = _build_c_universities(conn, uni_rows, defs_by_id, enum_cache, {cp.criterion_id for cp in all_prefs}, pseudo_values)
     c_query = CSearchQuery(
-        category_id=-1,  # categories were applied in SQL (supports several at once)
-        public_filter=public_filter,
-        country_code=b"",  # countries were applied in SQL
-        student_grade=student_grade,
-        max_budget=max_budget,
-        max_results=len(uni_rows),
-        num_prefs=len(all_prefs),
-        prefs=c_prefs,
-        prior_weight=PRIOR_WEIGHT_POINTS,
-        realism_weight=REALISM_WEIGHT,
+        category_id=-1, public_filter=params["public_filter"], country_code=b"",
+        student_grade=params["student_grade"], max_budget=params["max_budget"],
+        max_results=len(uni_rows), num_prefs=len(all_prefs), prefs=c_prefs,
+        prior_weight=PRIOR_WEIGHT_POINTS, realism_weight=REALISM_WEIGHT,
     )
     c_results = (CSearchResult * len(uni_rows))()
     matched = lib.search_universities(c_unis, len(uni_rows), ctypes.byref(c_query), c_results)
 
-    uni_map = {int(u["id"]): u for u in uni_rows}
-    results = []
-    for i in range(min(matched, limit)):
-        res = c_results[i]
-        uid = int(res.university_id)
-        extras: dict[str, Any] = {}
-        if uid in home_dist:
-            extras["distance_km"] = home_dist[uid]
-        if uid in anchor_dist:
-            extras["target_distance_km"] = anchor_dist[uid]
-        if PSEUDO_FIELD_ID in pseudo_values and uid in pseudo_values[PSEUDO_FIELD_ID]:
-            extras["field_fit"] = round(pseudo_values[PSEUDO_FIELD_ID][uid], 1)
-        results.append(_format_result(res, uni_map[uid], lang, extras))
+    results = _format_c_search_results(c_results, matched, params["limit"], uni_rows, lang, home_dist, anchor_dist, pseudo_values)
     meta["after_filters"] = len(uni_rows)
     return 200, {"engine": "c", "count": len(results), "total_matched": matched, "results": results, "meta": meta}

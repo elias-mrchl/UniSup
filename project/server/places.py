@@ -147,6 +147,28 @@ class Gazetteer:
                         out.append(self.places[idx])
         return out
 
+    def _collect_prefix_matches(self, q: str, wanted: Optional[str], found: dict[int, Place]) -> None:
+        pos = bisect.bisect_left(self._sorted_keys, q)
+        scanned = 0
+        # A short prefix such as "a" matches thousands of names; keep the scan bounded
+        # but large enough to see every country for realistic 2+ letter prefixes.
+        max_scan = 60000 if wanted is None else 20000
+        while pos < len(self._sorted_keys) and self._sorted_keys[pos].startswith(q) and scanned < max_scan:
+            idx = self._sorted_idx[pos]
+            place = self.places[idx]
+            if wanted is None or place.country == wanted:
+                found[idx] = place
+            pos += 1
+            scanned += 1
+
+    def _collect_alias_matches(self, q: str, wanted: Optional[str], found: dict[int, Place]) -> None:
+        for (cc, spelling), group in self._alias.items():
+            if (wanted is not None and cc != wanted) or not spelling.startswith(q):
+                continue
+            for g in group:
+                for idx in self.by_key.get((cc, g), ()):
+                    found[idx] = self.places[idx]
+
     def search(
         self,
         query: object,
@@ -160,27 +182,8 @@ class Gazetteer:
             return []
         wanted = country if country in COUNTRIES else None
         found: dict[int, Place] = {}
-
-        lo = bisect.bisect_left(self._sorted_keys, q)
-        pos = lo
-        scanned = 0
-        # A short prefix such as "a" matches thousands of names; keep the scan bounded
-        # but large enough to see every country for realistic 2+ letter prefixes.
-        max_scan = 60000 if wanted is None else 20000
-        while pos < len(self._sorted_keys) and self._sorted_keys[pos].startswith(q) and scanned < max_scan:
-            place = self.places[self._sorted_idx[pos]]
-            if wanted is None or place.country == wanted:
-                found[self._sorted_idx[pos]] = place
-            pos += 1
-            scanned += 1
-
-        for (cc, spelling), group in self._alias.items():
-            if wanted is not None and cc != wanted:
-                continue
-            if spelling.startswith(q):
-                for g in group:
-                    for idx in self.by_key.get((cc, g), ()):
-                        found[idx] = self.places[idx]
+        self._collect_prefix_matches(q, wanted, found)
+        self._collect_alias_matches(q, wanted, found)
 
         def rank(item: tuple[int, Place]) -> tuple[int, int, int, str, int]:
             idx, place = item

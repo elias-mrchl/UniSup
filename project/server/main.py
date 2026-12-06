@@ -185,6 +185,162 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
         self._send_security_headers()
         self.end_headers()
 
+    def _require_auth(self, user: Optional[dict[str, Any]], lang: str, *, admin: bool = False) -> bool:
+        if not user:
+            self._send_json(401, {"error": msg("unauthorized", lang)})
+            return False
+        if admin and user.get("role") != "admin":
+            self._send_json(403, {"error": "Admin role required"})
+            return False
+        return True
+
+    def _get_universities(self, conn: sqlite3.Connection, query: dict[str, list[str]], lang: str) -> None:
+        cat_raw = query.get("category_id", [None])[0]
+        pub_raw = query.get("is_public", [None])[0]
+        try:
+            cat_id = int(cat_raw) if cat_raw else None
+            limit = int(query.get("limit", [str(university_service.DEFAULT_PAGE_SIZE)])[0])
+            offset = int(query.get("offset", ["0"])[0])
+        except ValueError:
+            self._send_json(400, {"error": msg("bad_request", lang)})
+            return
+        limit = max(1, min(limit, university_service.MAX_PAGE_SIZE))
+        offset = max(0, offset)
+        unis, total = university_service.list_universities(
+            conn,
+            lang,
+            category_id=cat_id,
+            country_code=query.get("country_code", [None])[0],
+            is_public=None if pub_raw is None else (1 if pub_raw.lower() in ("1", "true") else 0),
+            query_text=query.get("q", [None])[0],
+            limit=limit,
+            offset=offset,
+        )
+        self._send_json(200, {"universities": unis, "total_count": total, "limit": limit, "offset": offset})
+
+    def _get_parcoursup(self, conn: sqlite3.Connection, path: str, query: dict[str, list[str]], lang: str) -> bool:
+        if path == "/api/gov/parcoursup/status":
+            self._send_json(200, gov_api_service.get_parcoursup_sync_status(conn))
+            return True
+        try:
+            limit = max(1, min(int(query.get("limit", ["20" if path != "/api/gov/parcoursup" else "10"])[0]), 100))
+            offset = max(0, int(query.get("offset", ["0"])[0]))
+        except ValueError:
+            self._send_json(400, {"error": msg("bad_request", lang)})
+            return True
+        q_text = query.get("q", [None])[0]
+        if path == "/api/gov/parcoursup/cartography":
+            self._send_json(200, gov_api_service.query_local_cartography(conn, limit=limit, offset=offset, q=q_text, etab_uai=query.get("etab_uai", [None])[0]))
+            return True
+        if path == "/api/gov/parcoursup/apprenticeships":
+            self._send_json(200, gov_api_service.query_local_apprenticeships(conn, limit=limit, offset=offset, q=q_text, cod_uai=query.get("cod_uai", [None])[0]))
+            return True
+        if path == "/api/gov/parcoursup/specialties":
+            self._send_json(200, gov_api_service.query_local_specialties(conn, limit=limit, offset=offset, q=q_text))
+            return True
+        if path == "/api/gov/parcoursup":
+            pub_raw = query.get("is_public", [None])[0]
+            fallback_raw = query.get("remote_fallback", ["1"])[0]
+            self._send_json(
+                200,
+                gov_api_service.query_parcoursup_with_fallback(
+                    conn,
+                    limit=limit,
+                    offset=offset,
+                    q=q_text,
+                    city=query.get("city", [None])[0],
+                    fili=query.get("fili", [None])[0],
+                    is_public=None if pub_raw is None else (1 if pub_raw.lower() in ("1", "true") else 0),
+                    cod_uai=query.get("cod_uai", [None])[0],
+                    session=query.get("session", [None])[0],
+                    allow_remote_fallback=fallback_raw != "0",
+                ),
+            )
+            return True
+        return False
+
+    def _get_eu_institutions(self, query: dict[str, list[str]], lang: str) -> None:
+        try:
+            limit = int(query.get("limit", ["25"])[0])
+            page = int(query.get("page", ["1"])[0])
+        except ValueError:
+            self._send_json(400, {"error": msg("bad_request", lang)})
+            return
+        try:
+            data = gov_api_service.fetch_european_institutions(
+                limit=limit,
+                page=page,
+                q=query.get("q", [None])[0],
+                country_code=query.get("country_code", [None])[0],
+            )
+        except requests.RequestException:
+            self._send_json(502, {"error": "Upstream request failed"})
+            return
+        self._send_json(200, data)
+
+    def _get_admin_users(self, conn: sqlite3.Connection, query: dict[str, list[str]], user: Optional[dict[str, Any]], lang: str) -> None:
+        if not self._require_auth(user, lang, admin=True):
+            return
+        try:
+            limit = int(query.get("limit", ["25"])[0])
+            offset = int(query.get("offset", ["0"])[0])
+        except ValueError:
+            self._send_json(400, {"error": msg("bad_request", lang)})
+            return
+        self._send_json(200, admin_service.list_users(conn, q=query.get("q", [None])[0], limit=limit, offset=offset))
+
+    def _get_university_by_path(self, conn: sqlite3.Connection, path: str, lang: str) -> None:
+        raw_id = path.removeprefix("/api/universities/").strip("/")
+        detail = university_service.get_university_detail(conn, int(raw_id), lang) if raw_id.isdigit() else None
+        self._send_json(200 if detail else 404, {"university": detail} if detail else {"error": msg("not_found", lang)})
+
+    def _get_countries(self, conn: sqlite3.Connection, lang: str) -> None:
+        counts = {
+            r["country_code"]: int(r["n"])
+            for r in conn.execute("SELECT UPPER(country_code) AS country_code, COUNT(*) AS n FROM universities GROUP BY 1").fetchall()
+        }
+        self._send_json(200, {"countries": countries.list_countries(lang, counts)})
+
+    def _get_wishlist(self, conn: sqlite3.Connection, user: dict[str, Any], lang: str) -> None:
+        uid = int(user["id"])
+        self._send_json(200, {"wishlist": wishlist_service.list_wishlist(conn, uid, lang), "ids": wishlist_service.list_wishlist_ids(conn, uid)})
+
+    def _dispatch_get_api(
+        self, conn: sqlite3.Connection, path: str, query: dict[str, list[str]], user: Optional[dict[str, Any]], lang: str
+    ) -> bool:
+        public_get = {
+            "/api/health": lambda: self._send_json(200, {"status": "ok", "c_engine_loaded": search_bridge.load_c_engine() is not None, "lang": lang}),
+            "/api/categories": lambda: self._send_json(200, {"categories": university_service.list_categories(conn, lang)}),
+            "/api/criteria": lambda: self._send_json(200, {"groups": criteria_service.list_criteria_grouped(conn, lang)}),
+            "/api/countries": lambda: self._get_countries(conn, lang),
+            "/api/places": lambda: self._send_json(200, {"places": self._search_places(conn, query, lang)}),
+            "/api/universities": lambda: self._get_universities(conn, query, lang),
+            "/api/eu/institutions": lambda: self._get_eu_institutions(query, lang),
+        }
+        if path in public_get:
+            public_get[path]()
+            return True
+        auth_get = {
+            "/api/auth/me": lambda u: self._send_json(200, {"user": u}),
+            "/api/preferences": lambda u: self._send_json(200, criteria_service.get_user_preferences(conn, int(u["id"]))),
+            "/api/wishlist": lambda u: self._get_wishlist(conn, u, lang),
+        }
+        if path in auth_get:
+            if self._require_auth(user, lang) and user:
+                auth_get[path](user)
+            return True
+        if path == "/api/admin/stats":
+            if self._require_auth(user, lang, admin=True):
+                self._send_json(200, admin_service.get_admin_stats(conn))
+            return True
+        if path == "/api/admin/users":
+            self._get_admin_users(conn, query, user, lang)
+            return True
+        if path.startswith("/api/universities/"):
+            self._get_university_by_path(conn, path, lang)
+            return True
+        return self._get_parcoursup(conn, path, query, lang) if path.startswith("/api/gov/parcoursup") else False
+
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path
@@ -197,219 +353,60 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
         with db.get_connection(self.db_path) as conn:
             user = auth.get_user_by_token(conn, token)
             lang = resolve_lang(query, self.headers, user)
-
-            if path == "/api/health":
-                lib = search_bridge.load_c_engine()
-                self._send_json(200, {"status": "ok", "c_engine_loaded": lib is not None, "lang": lang})
+            if self._dispatch_get_api(conn, path, query, user, lang):
                 return
-
-            if path == "/api/auth/me":
-                if not user:
-                    self._send_json(401, {"error": msg("unauthorized", lang)})
-                    return
-                self._send_json(200, {"user": user})
-                return
-
-            if path == "/api/categories":
-                self._send_json(200, {"categories": university_service.list_categories(conn, lang)})
-                return
-
-            if path == "/api/criteria":
-                self._send_json(200, {"groups": criteria_service.list_criteria_grouped(conn, lang)})
-                return
-
-            if path == "/api/preferences":
-                if not user:
-                    self._send_json(401, {"error": msg("unauthorized", lang)})
-                    return
-                self._send_json(200, criteria_service.get_user_preferences(conn, int(user["id"])))
-                return
-
-            if path == "/api/wishlist":
-                if not user:
-                    self._send_json(401, {"error": msg("unauthorized", lang)})
-                    return
-                uid = int(user["id"])
-                self._send_json(
-                    200,
-                    {
-                        "wishlist": wishlist_service.list_wishlist(conn, uid, lang),
-                        "ids": wishlist_service.list_wishlist_ids(conn, uid),
-                    },
-                )
-                return
-
-            if path == "/api/countries":
-                counts = {
-                    r["country_code"]: int(r["n"])
-                    for r in conn.execute(
-                        "SELECT UPPER(country_code) AS country_code, COUNT(*) AS n FROM universities GROUP BY 1"
-                    ).fetchall()
-                }
-                self._send_json(200, {"countries": countries.list_countries(lang, counts)})
-                return
-
-            if path == "/api/places":
-                self._send_json(200, {"places": self._search_places(conn, query, lang)})
-                return
-
-            if path == "/api/universities":
-                cat_raw = query.get("category_id", [None])[0]
-                pub_raw = query.get("is_public", [None])[0]
-                try:
-                    cat_id = int(cat_raw) if cat_raw else None
-                    limit = int(query.get("limit", [str(university_service.DEFAULT_PAGE_SIZE)])[0])
-                    offset = int(query.get("offset", ["0"])[0])
-                except ValueError:
-                    self._send_json(400, {"error": msg("bad_request", lang)})
-                    return
-                limit = max(1, min(limit, university_service.MAX_PAGE_SIZE))
-                offset = max(0, offset)
-                unis, total = university_service.list_universities(
-                    conn,
-                    lang,
-                    category_id=cat_id,
-                    country_code=query.get("country_code", [None])[0],
-                    is_public=None if pub_raw is None else (1 if pub_raw.lower() in ("1", "true") else 0),
-                    query_text=query.get("q", [None])[0],
-                    limit=limit,
-                    offset=offset,
-                )
-                self._send_json(
-                    200,
-                    {"universities": unis, "total_count": total, "limit": limit, "offset": offset},
-                )
-                return
-
-            if path.startswith("/api/universities/"):
-                raw_id = path.removeprefix("/api/universities/").strip("/")
-                if not raw_id.isdigit():
-                    self._send_json(404, {"error": msg("not_found", lang)})
-                    return
-                detail = university_service.get_university_detail(conn, int(raw_id), lang)
-                if not detail:
-                    self._send_json(404, {"error": msg("not_found", lang)})
-                    return
-                self._send_json(200, {"university": detail})
-                return
-
-            if path.startswith("/api/gov/parcoursup"):
-                if path == "/api/gov/parcoursup/status":
-                    self._send_json(200, gov_api_service.get_parcoursup_sync_status(conn))
-                    return
-                try:
-                    limit = int(query.get("limit", ["20" if path != "/api/gov/parcoursup" else "10"])[0])
-                    offset = int(query.get("offset", ["0"])[0])
-                except ValueError:
-                    self._send_json(400, {"error": msg("bad_request", lang)})
-                    return
-                limit = max(1, min(limit, 100))
-                offset = max(0, offset)
-                q_text = query.get("q", [None])[0]
-                if path == "/api/gov/parcoursup/cartography":
-                    self._send_json(
-                        200,
-                        gov_api_service.query_local_cartography(
-                            conn, limit=limit, offset=offset, q=q_text, etab_uai=query.get("etab_uai", [None])[0]
-                        ),
-                    )
-                    return
-                if path == "/api/gov/parcoursup/apprenticeships":
-                    self._send_json(
-                        200,
-                        gov_api_service.query_local_apprenticeships(
-                            conn, limit=limit, offset=offset, q=q_text, cod_uai=query.get("cod_uai", [None])[0]
-                        ),
-                    )
-                    return
-                if path == "/api/gov/parcoursup/specialties":
-                    self._send_json(
-                        200,
-                        gov_api_service.query_local_specialties(conn, limit=limit, offset=offset, q=q_text),
-                    )
-                    return
-                if path == "/api/gov/parcoursup":
-                    pub_raw = query.get("is_public", [None])[0]
-                    fallback_raw = query.get("remote_fallback", ["1"])[0]
-                    self._send_json(
-                        200,
-                        gov_api_service.query_parcoursup_with_fallback(
-                            conn,
-                            limit=limit,
-                            offset=offset,
-                            q=q_text,
-                            city=query.get("city", [None])[0],
-                            fili=query.get("fili", [None])[0],
-                            is_public=None if pub_raw is None else (1 if pub_raw.lower() in ("1", "true") else 0),
-                            cod_uai=query.get("cod_uai", [None])[0],
-                            session=query.get("session", [None])[0],
-                            allow_remote_fallback=fallback_raw != "0",
-                        ),
-                    )
-                    return
-
-            if path == "/api/admin/stats":
-                if not user:
-                    self._send_json(401, {"error": msg("unauthorized", lang)})
-                    return
-                if user.get("role") != "admin":
-                    self._send_json(403, {"error": "Admin role required"})
-                    return
-                self._send_json(200, admin_service.get_admin_stats(conn))
-                return
-
-            if path == "/api/admin/users":
-                if not user:
-                    self._send_json(401, {"error": msg("unauthorized", lang)})
-                    return
-                if user.get("role") != "admin":
-                    self._send_json(403, {"error": "Admin role required"})
-                    return
-                try:
-                    limit = int(query.get("limit", ["25"])[0])
-                    offset = int(query.get("offset", ["0"])[0])
-                except ValueError:
-                    self._send_json(400, {"error": msg("bad_request", lang)})
-                    return
-                self._send_json(
-                    200,
-                    admin_service.list_users(conn, q=query.get("q", [None])[0], limit=limit, offset=offset),
-                )
-                return
-
-            if path == "/api/eu/institutions":
-                try:
-                    limit = int(query.get("limit", ["25"])[0])
-                    page = int(query.get("page", ["1"])[0])
-                except ValueError:
-                    self._send_json(400, {"error": msg("bad_request", lang)})
-                    return
-                try:
-                    data = gov_api_service.fetch_european_institutions(
-                        limit=limit,
-                        page=page,
-                        q=query.get("q", [None])[0],
-                        country_code=query.get("country_code", [None])[0],
-                    )
-                except requests.RequestException:
-                    self._send_json(502, {"error": "Upstream request failed"})
-                    return
-                self._send_json(200, data)
-                return
-
             result = school_api.handle(conn, "GET", path, query, None, user, lang)
             if result:
                 self._send_json(*result)
                 return
-
             self._send_json(404, {"error": msg("not_found", lang)})
+
+    def _sync_parcoursup_post(self, conn: sqlite3.Connection, lang: str) -> tuple[int, Any]:
+        try:
+            return 200, {"status": "synced", **gov_api_service.sync_all_parcoursup_datasets(conn, lang=lang)}
+        except requests.RequestException:
+            return 502, {"error": "Upstream sync failed"}
+
+    def _dispatch_post_api(
+        self,
+        conn: sqlite3.Connection,
+        path: str,
+        payload: dict[str, Any],
+        user: Optional[dict[str, Any]],
+        token: Optional[str],
+        lang: str,
+    ) -> tuple[bool, Optional[tuple[int, Any]]]:
+        public_routes = {
+            "/api/auth/register": lambda: auth.register_user(conn, payload, lang),
+            "/api/auth/login": lambda: auth.login_user(conn, payload, lang),
+            "/api/search": lambda: search_bridge.run_c_search(conn, payload, lang, user),
+            "/api/sponsored": lambda: sponsor_service.sponsored(conn, payload, lang, user),
+            "/api/sponsored/click": lambda: sponsor_service.record_click(conn, payload, lang),
+            "/api/tutor/advice": lambda: ai_tutor.advise(conn, user, payload, lang),
+        }
+        if path in public_routes:
+            return True, public_routes[path]()
+        if path == "/api/auth/logout":
+            return True, (401, {"error": msg("unauthorized", lang)}) if (not user or not token) else auth.logout_user(conn, token, lang)
+        auth_routes = {
+            "/api/wishlist": lambda u: wishlist_service.add_to_wishlist(conn, int(u["id"]), payload, lang),
+            "/api/wishlist/merge": lambda u: wishlist_service.merge_wishlist(conn, int(u["id"]), payload, lang),
+        }
+        if path in auth_routes:
+            return True, auth_routes[path](user) if (self._require_auth(user, lang) and user) else None
+        admin_routes = {
+            "/api/criteria": lambda: criteria_service.create_criterion(conn, payload, lang),
+            "/api/universities": lambda: university_service.create_university(conn, payload, lang),
+            "/api/gov/parcoursup/sync": lambda: self._sync_parcoursup_post(conn, lang),
+        }
+        if path in admin_routes:
+            return True, admin_routes[path]() if self._require_auth(user, lang, admin=True) else None
+        return False, None
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
-        path = parsed.path
         query = parse_qs(parsed.query)
         token = auth.extract_bearer_token(self.headers)
-
         with db.get_connection(self.db_path) as conn:
             user = auth.get_user_by_token(conn, token)
             lang = resolve_lang(query, self.headers, user)
@@ -417,103 +414,15 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
             if payload is None:
                 self._send_json(400, {"error": msg("invalid_json", lang)})
                 return
-
-            if path == "/api/auth/register":
-                status, body = auth.register_user(conn, payload, lang)
-                self._send_json(status, body)
+            handled, res = self._dispatch_post_api(conn, parsed.path, payload, user, token, lang)
+            if handled:
+                if res is not None:
+                    self._send_json(*res)
                 return
-
-            if path == "/api/auth/login":
-                status, body = auth.login_user(conn, payload, lang)
-                self._send_json(status, body)
+            school_res = school_api.handle(conn, "POST", parsed.path, query, payload, user, lang)
+            if school_res:
+                self._send_json(*school_res)
                 return
-
-            if path == "/api/auth/logout":
-                if not user or not token:
-                    self._send_json(401, {"error": msg("unauthorized", lang)})
-                    return
-                status, body = auth.logout_user(conn, token, lang)
-                self._send_json(status, body)
-                return
-
-            if path == "/api/criteria":
-                if not user:
-                    self._send_json(401, {"error": msg("unauthorized", lang)})
-                    return
-                if user.get("role") != "admin":
-                    self._send_json(403, {"error": "Admin role required"})
-                    return
-                status, body = criteria_service.create_criterion(conn, payload, lang)
-                self._send_json(status, body)
-                return
-
-            if path == "/api/universities":
-                if not user:
-                    self._send_json(401, {"error": msg("unauthorized", lang)})
-                    return
-                if user.get("role") != "admin":
-                    self._send_json(403, {"error": "Admin role required"})
-                    return
-                status, body = university_service.create_university(conn, payload, lang)
-                self._send_json(status, body)
-                return
-
-            if path == "/api/search":
-                status, body = search_bridge.run_c_search(conn, payload, lang, user)
-                self._send_json(status, body)
-                return
-
-            if path == "/api/sponsored":
-                status, body = sponsor_service.sponsored(conn, payload, lang, user)
-                self._send_json(status, body)
-                return
-
-            if path == "/api/sponsored/click":
-                status, body = sponsor_service.record_click(conn, payload, lang)
-                self._send_json(status, body)
-                return
-
-            if path == "/api/wishlist":
-                if not user:
-                    self._send_json(401, {"error": msg("unauthorized", lang)})
-                    return
-                status, body = wishlist_service.add_to_wishlist(conn, int(user["id"]), payload, lang)
-                self._send_json(status, body)
-                return
-
-            if path == "/api/wishlist/merge":
-                if not user:
-                    self._send_json(401, {"error": msg("unauthorized", lang)})
-                    return
-                status, body = wishlist_service.merge_wishlist(conn, int(user["id"]), payload, lang)
-                self._send_json(status, body)
-                return
-
-            if path == "/api/gov/parcoursup/sync":
-                if not user:
-                    self._send_json(401, {"error": msg("unauthorized", lang)})
-                    return
-                if user.get("role") != "admin":
-                    self._send_json(403, {"error": "Admin role required"})
-                    return
-                try:
-                    summary = gov_api_service.sync_all_parcoursup_datasets(conn, lang=lang)
-                except requests.RequestException:
-                    self._send_json(502, {"error": "Upstream sync failed"})
-                    return
-                self._send_json(200, {"status": "synced", **summary})
-                return
-
-            if path == "/api/tutor/advice":
-                status, body = ai_tutor.advise(conn, user, payload, lang)
-                self._send_json(status, body)
-                return
-
-            result = school_api.handle(conn, "POST", path, query, payload, user, lang)
-            if result:
-                self._send_json(*result)
-                return
-
             self._send_json(404, {"error": msg("not_found", lang)})
 
     def do_PUT(self) -> None:

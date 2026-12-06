@@ -231,6 +231,98 @@ def get_university_detail(
     }
 
 
+def _resolve_category_id(
+    conn: sqlite3.Connection, payload: Mapping[str, Any], lang: str
+) -> tuple[Optional[int], Optional[tuple[int, dict[str, Any]]]]:
+    cat_id = payload.get("category_id")
+    cat_code = str(payload.get("category_code", "")).strip().lower()
+    if cat_id is None and cat_code:
+        cat_row = conn.execute(
+            "SELECT id FROM university_categories WHERE code = ?", (cat_code,)
+        ).fetchone()
+        if not cat_row:
+            return None, (404, {"error": msg("category_not_found", lang)})
+        cat_id = cat_row["id"]
+    elif cat_id is None:
+        return None, (400, {"error": msg("category_not_found", lang)})
+    try:
+        return int(cat_id), None
+    except (ValueError, TypeError):
+        return None, (400, {"error": msg("bad_request", lang)})
+
+
+def _parse_university_numbers(
+    payload: Mapping[str, Any], lang: str
+) -> tuple[Optional[tuple[float, float, float]], Optional[tuple[int, dict[str, Any]]]]:
+    try:
+        acc_rate = float(payload.get("acceptance_rate", 50.0))
+        min_grade = float(payload.get("min_grade", 10.0))
+        tuition = float(payload.get("tuition_annual_eur", 0.0))
+    except (ValueError, TypeError):
+        return None, (400, {"error": msg("bad_request", lang)})
+    if not (math.isfinite(acc_rate) and math.isfinite(min_grade) and math.isfinite(tuition)):
+        return None, (400, {"error": msg("bad_request", lang)})
+    if not (0.0 <= acc_rate <= 100.0) or not (0.0 <= min_grade <= 20.0) or tuition < 0.0:
+        return None, (400, {"error": msg("bad_request", lang)})
+    return (acc_rate, min_grade, tuition), None
+
+
+def _coerce_uni_criterion_val(d: sqlite3.Row, val: Any) -> Optional[tuple[Optional[float], Optional[int], Optional[str]]]:
+    vtype = d["value_type"]
+    if val is None:
+        return None, None, None
+    if vtype == "numeric":
+        try:
+            num_val = float(val)
+        except (TypeError, ValueError):
+            return None
+        return (num_val, None, None) if math.isfinite(num_val) else None
+    if vtype == "boolean":
+        return None, int(_as_bool(val)), None
+    if vtype in ("enum", "text"):
+        return None, None, str(val)
+    return None, None, None
+
+
+def _insert_university_criteria_values(
+    conn: sqlite3.Connection, uni_id: int, crit_values: dict[str, Any], lang: str
+) -> Optional[tuple[int, dict[str, Any]]]:
+    defs = {
+        r["code"]: r
+        for r in conn.execute("SELECT id, code, value_type FROM criteria_definitions").fetchall()
+    }
+    for code, val in crit_values.items():
+        d = defs.get(code)
+        if not d:
+            continue
+        coerced = _coerce_uni_criterion_val(d, val)
+        if coerced is None:
+            conn.rollback()
+            return 400, {"error": msg("bad_request", lang)}
+        num_val, bool_val, txt_val = coerced
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO university_criteria_values
+                (university_id, criterion_id, num_value, bool_value, text_value)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (uni_id, d["id"], num_val, bool_val, txt_val),
+        )
+    return None
+
+
+def _geolocate_university(
+    conn: sqlite3.Connection, uni_id: int, payload: Mapping[str, Any], city: str, country_code: str
+) -> None:
+    coords = _valid_coords(payload.get("lat"), payload.get("lon"))
+    if coords is None:
+        hit = places.resolve_home(conn, city, country_code)
+        if hit:
+            coords = (float(hit["lat"]), float(hit["lon"]))  # type: ignore[arg-type]
+    if coords is not None:
+        conn.execute("UPDATE universities SET lat = ?, lon = ? WHERE id = ?", (coords[0], coords[1], uni_id))
+
+
 def create_university(
     conn: sqlite3.Connection,
     payload: Mapping[str, Any],
@@ -240,42 +332,24 @@ def create_university(
     slug = str(payload.get("slug", "")).strip().lower()
     name_en = str(payload.get("name_en", "")).strip()
     name_fr = str(payload.get("name_fr") or name_en).strip()
-    # Accept "FR", "FRA" or "France"; always store the ISO-3166 alpha-2 code.
     country_code = normalize_country(payload.get("country_code", ""))
     city = str(payload.get("city", "")).strip()
-    cat_code = str(payload.get("category_code", "")).strip().lower()
-    cat_id = payload.get("category_id")
 
     if not _SLUG_RE.fullmatch(slug) or not name_en or not country_code or not city:
         return 400, {"error": msg("invalid_university", lang)}
     if len(name_en) > 200 or len(name_fr) > 200 or len(city) > 120:
         return 400, {"error": msg("bad_request", lang)}
 
-    if cat_id is None and cat_code:
-        cat_row = conn.execute(
-            "SELECT id FROM university_categories WHERE code = ?", (cat_code,)
-        ).fetchone()
-        if not cat_row:
-            return 404, {"error": msg("category_not_found", lang)}
-        cat_id = cat_row["id"]
-    elif cat_id is None:
-        return 400, {"error": msg("category_not_found", lang)}
+    int_cat_id, cat_err = _resolve_category_id(conn, payload, lang)
+    if cat_err or int_cat_id is None:
+        return cat_err or (400, {"error": msg("bad_request", lang)})
 
     website = str(payload.get("website", "")).strip()
+    metrics, num_err = _parse_university_numbers(payload, lang)
     if len(website) > 500 or not _is_valid_http_url(website):
         return 400, {"error": msg("bad_request", lang)}
-
-    try:
-        int_cat_id = int(cat_id)
-        acc_rate = float(payload.get("acceptance_rate", 50.0))
-        min_grade = float(payload.get("min_grade", 10.0))
-        tuition = float(payload.get("tuition_annual_eur", 0.0))
-    except (ValueError, TypeError):
-        return 400, {"error": msg("bad_request", lang)}
-    if not (math.isfinite(acc_rate) and math.isfinite(min_grade) and math.isfinite(tuition)):
-        return 400, {"error": msg("bad_request", lang)}
-    if not (0.0 <= acc_rate <= 100.0) or not (0.0 <= min_grade <= 20.0) or tuition < 0.0:
-        return 400, {"error": msg("bad_request", lang)}
+    if num_err or metrics is None:
+        return num_err or (400, {"error": msg("bad_request", lang)})
 
     try:
         cur = conn.execute(
@@ -287,17 +361,9 @@ def create_university(
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'curated')
             """,
             (
-                slug,
-                name_en,
-                name_fr,
-                country_code,
-                city,
-                int_cat_id,
+                slug, name_en, name_fr, country_code, city, int_cat_id,
                 1 if _as_bool(payload.get("is_public", True)) else 0,
-                acc_rate,
-                min_grade,
-                tuition,
-                website,
+                *metrics, website,
                 str(payload.get("summary_en", ""))[:2000],
                 str(payload.get("summary_fr", ""))[:2000],
                 fold(city),
@@ -307,45 +373,13 @@ def create_university(
         )
     except sqlite3.IntegrityError:
         return 400, {"error": msg("bad_request", lang)}
+
     uni_id = int(cur.lastrowid)
-
-    # Geolocate the new institution: explicit coordinates win, otherwise the gazetteer.
-    coords = _valid_coords(payload.get("lat"), payload.get("lon"))
-    if coords is None:
-        hit = places.resolve_home(conn, city, country_code)
-        if hit:
-            coords = (float(hit["lat"]), float(hit["lon"]))  # type: ignore[arg-type]
-    if coords is not None:
-        conn.execute("UPDATE universities SET lat = ?, lon = ? WHERE id = ?", (coords[0], coords[1], uni_id))
-
+    _geolocate_university(conn, uni_id, payload, city, country_code)
     crit_values = payload.get("criteria_values")
     if isinstance(crit_values, dict):
-        defs = {
-            r["code"]: r
-            for r in conn.execute("SELECT id, code, value_type FROM criteria_definitions").fetchall()
-        }
-        for code, val in crit_values.items():
-            d = defs.get(code)
-            if not d:
-                continue
-            try:
-                num_val = float(val) if d["value_type"] == "numeric" and val is not None else None
-            except (TypeError, ValueError):
-                conn.rollback()
-                return 400, {"error": msg("bad_request", lang)}
-            if num_val is not None and not math.isfinite(num_val):
-                conn.rollback()
-                return 400, {"error": msg("bad_request", lang)}
-            bool_val = int(_as_bool(val)) if d["value_type"] == "boolean" and val is not None else None
-            txt_val = str(val) if d["value_type"] in ("enum", "text") and val is not None else None
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO university_criteria_values
-                    (university_id, criterion_id, num_value, bool_value, text_value)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                (uni_id, d["id"], num_val, bool_val, txt_val),
-            )
+        if (crit_err := _insert_university_criteria_values(conn, uni_id, crit_values, lang)) is not None:
+            return crit_err
 
     conn.commit()
     return 201, {"university": get_university_detail(conn, uni_id, lang)}
