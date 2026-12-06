@@ -41,7 +41,7 @@ def _get(conn, path: str, query, user, lang: str) -> Optional[Response]:
     if m := THREAD.match(path):
         return messaging_service.get_thread(conn, user, int(m.group(1)), _query_int(query, "before_id"), lang)
     if path == "/api/messages/unread":
-        return messaging_service.unread_count(conn, user, lang)
+        return messaging_service.unread_count(conn, user)
     if path == _PATH_ADMIN_SCHOOLS:
         if user.get("role") != "admin":
             return 403, {"error": msg("forbidden", lang)}

@@ -294,7 +294,7 @@ def start_thread(
     return code, {"thread_id": thread_id, "message": _insert_message(conn, thread_id, user["id"], body)}
 
 
-def unread_count(conn: sqlite3.Connection, user: Mapping[str, Any], lang: str) -> tuple[int, dict[str, Any]]:
+def unread_count(conn: sqlite3.Connection, user: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
     owner = _inbox_owner(user)
     if owner is None:
         return 200, {"unread": 0}

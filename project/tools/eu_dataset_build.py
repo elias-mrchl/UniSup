@@ -207,7 +207,7 @@ def _wd_classes(wd: Optional[dict[str, str]]) -> list[str]:
     return [c.strip().lower() for c in (wd.get("classes") or "").split("|") if c.strip()]
 
 
-def is_teaching_institution(name_folded: str, classes: list[str], works: int) -> bool:
+def is_teaching_institution(name_folded: str, classes: list[str]) -> bool:
     """True for student-facing higher-education institutions."""
     if _ALWAYS_EXCLUDE.search(name_folded):
         return False
@@ -309,7 +309,7 @@ def _build_single_record(
         return None
     classes = _wd_classes(wd)
     folded = fold(rec["name"])
-    teaching = is_teaching_institution(folded, classes, rec["works"])
+    teaching = is_teaching_institution(folded, classes)
     if not teaching:
         stats["drop_not_teaching"] += 1
     is_public = infer_sector(folded, classes, rec["cc"])
