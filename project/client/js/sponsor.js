@@ -156,8 +156,9 @@
   }
 
   function panelStats(d) {
+    const decSep = api.getLang() === "fr" ? "," : ".";
     const ctr = d.stats.impressions
-      ? `${((d.stats.clicks / d.stats.impressions) * 100).toFixed(1).replace(".", api.getLang() === "fr" ? "," : ".")} %`
+      ? `${((d.stats.clicks / d.stats.impressions) * 100).toFixed(1).replace(".", decSep)} %`
       : "—";
     const statusText = d.active
       ? tr(`Until ${fmtDate(d.active.until)}`, `Jusqu'au ${fmtDate(d.active.until)}`)

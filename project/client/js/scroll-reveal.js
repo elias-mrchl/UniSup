@@ -44,8 +44,9 @@
         return;
       }
 
+      const sideDir = idx % 2 === 0 ? "left" : "right";
       const dir = el.classList.contains("panel") || el.classList.contains("school-card")
-        ? (idx % 2 === 0 ? "left" : "right")
+        ? sideDir
         : "up";
       el.dataset.reveal = dir;
       el.dataset.revealDelay = String(idx % 3);
@@ -73,7 +74,8 @@
     const wasIn = el.classList.contains("is-in-view");
     // Hysteresis: enter a bit inside the viewport, leave only once fully out
     const inView = wasIn ? top < vh && bottom > 0 : top < vh - 40 && bottom > 40;
-    return inView ? "is-in-view" : bottom <= 40 ? "is-above" : "is-below";
+    if (inView) return "is-in-view";
+    return bottom <= 40 ? "is-above" : "is-below";
   }
 
   function applyState(el, next) {

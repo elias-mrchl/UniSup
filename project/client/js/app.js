@@ -133,9 +133,9 @@
     btn.title = label;
     const textNode = btn.querySelector(".wishlist-btn-label");
     if (textNode) {
-      textNode.textContent = saved
-        ? (fr ? "Dans ma liste" : "Saved to wishlist")
-        : (fr ? "Ajouter aux souhaits" : "Add to wishlist");
+      const savedTxt = fr ? "Dans ma liste" : "Saved to wishlist";
+      const addTxt = fr ? "Ajouter aux souhaits" : "Add to wishlist";
+      textNode.textContent = saved ? savedTxt : addTxt;
     }
   }
 
@@ -254,7 +254,7 @@
       svgBookmark(),
       compact ? null : el("span", {
         class: "wishlist-btn-label",
-        text: saved ? (fr ? "Dans ma liste" : "Saved to wishlist") : (fr ? "Ajouter aux souhaits" : "Add to wishlist"),
+        text: saved ? trLang("Saved to wishlist", "Dans ma liste") : trLang("Add to wishlist", "Ajouter aux souhaits"),
       }),
     ].filter(Boolean));
     return btn;
@@ -960,7 +960,7 @@
         ].map(([num, title], i) =>
           el("li", {
             class: "step-block",
-            "data-reveal": i === 0 ? "left" : i === 2 ? "right" : "up",
+            "data-reveal": ["left", "up", "right"][i] || "up",
             "data-reveal-delay": String(i),
           }, [
             el("span", { class: "step-num tabular", text: num }),
@@ -2214,7 +2214,8 @@
     const grade_avg = { high: 17.0, good: 14.5, pass: 11.5 }[a.grade_range] ?? null;
     const budget_max_eur = resolveBudgetMaxEur(a);
     const category_ids = resolveCategoryIds(a.category_codes);
-    const is_public = a.sector === "public" ? true : a.sector === "private" ? false : null;
+    const sectorMap = { public: true, private: false };
+    const is_public = sectorMap[a.sector] ?? null;
 
     const { prefs, addPref } = createPrefCollector();
     addFinancialPrefs(a, budget_max_eur, addPref);
@@ -2542,7 +2543,10 @@
     let activeIdx = -1;
     let matches = [];
 
-    const getCodes = () => (single ? (ob.answers[key] ? [ob.answers[key]] : []) : ob.answers[key]);
+    const getCodes = () => {
+      if (!single) return ob.answers[key];
+      return ob.answers[key] ? [ob.answers[key]] : [];
+    };
     const setCodes = (codes) => { ob.answers[key] = single ? (codes[0] || "") : codes; };
     const byName = (a, b) => countryName(a, lang).localeCompare(countryName(b, lang), lang);
     const norm = (v) => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -3038,11 +3042,11 @@
             try {
               // "Anywhere in the country" must stay in the country, not open up all of Europe
               const home = (lastBody.home_country || state.user?.home_country || "").toUpperCase();
+              const homeList = home ? [home] : [];
+              const hasCountries = Boolean(lastBody.country_codes && lastBody.country_codes.length);
               const expanded = Object.assign({}, lastBody, {
                 max_distance_km: null,
-                country_codes: lastBody.country_codes && lastBody.country_codes.length
-                  ? lastBody.country_codes
-                  : (home ? [home] : []),
+                country_codes: hasCountries ? lastBody.country_codes : homeList,
               });
               const out = await runOnboardingSearch(expanded);
               ob.lastSearchBody = expanded;
@@ -3356,7 +3360,8 @@
     const opt = activeOpts[ob.optIdx];
     const val = ob.answers[q.key];
     const isAlreadySelected = q.multi ? val.includes(opt.value) : val === opt.value;
-    const selectedCount = q.multi ? val.length : (val ? 1 : 0);
+    const singleCount = val ? 1 : 0;
+    const selectedCount = q.multi ? val.length : singleCount;
     return { activeOpts, skipOpt, opt, isAlreadySelected, selectedCount };
   }
 
@@ -3449,7 +3454,8 @@
       class: "btn btn-secondary btn-sm",
       text: skipOpt ? skipOpt.label : t("onb_not_sure"),
       onClick: () => {
-        ob.answers[q.key] = skipOpt ? skipOpt.value : (Array.isArray(ob.answers[q.key]) ? [] : "");
+        const emptyVal = Array.isArray(ob.answers[q.key]) ? [] : "";
+        ob.answers[q.key] = skipOpt ? skipOpt.value : emptyVal;
         ob.optIdx = 0;
         handleAdvance().catch(logAsyncError);
       },
@@ -4247,28 +4253,32 @@
           el("tbody", {}, users.map((u) => {
             const nextRole = u.role === "admin" ? "student" : "admin";
             const isSelf = state.user && u.id === state.user.id;
+            const roleBtn = el("button", {
+              type: "button",
+              class: "btn btn-secondary btn-sm",
+              text: nextRole === "admin" ? t("adm_make_admin") : t("adm_make_student"),
+              onClick: async () => {
+                feedback.innerHTML = "";
+                try {
+                  await api.request(`/api/admin/users/${u.id}`, {
+                    method: "PATCH",
+                    body: JSON.stringify({ role: nextRole }),
+                  });
+                  await loadUsers();
+                } catch (err) {
+                  feedback.appendChild(el("div", { class: "alert alert-error", text: err.message }));
+                }
+              },
+            });
+            let actionCell = roleBtn;
+            if (isSelf) actionCell = el("span", { class: "brand-sub", text: "Current" });
+            else if (u.role === "school") actionCell = el("span", { class: "brand-sub", text: t("adm_school_managed") });
             return el("tr", {}, [
               el("td", { class: "tabular", text: String(u.id) }),
               el("td", { text: u.email }),
               el("td", { text: u.full_name || "—" }),
               el("td", {}, el("strong", { text: u.role })),
-              el("td", {}, isSelf ? el("span", { class: "brand-sub", text: "Current" }) : u.role === "school" ? el("span", { class: "brand-sub", text: t("adm_school_managed") }) : el("button", {
-                type: "button",
-                class: "btn btn-secondary btn-sm",
-                text: nextRole === "admin" ? t("adm_make_admin") : t("adm_make_student"),
-                onClick: async () => {
-                  feedback.innerHTML = "";
-                  try {
-                    await api.request(`/api/admin/users/${u.id}`, {
-                      method: "PATCH",
-                      body: JSON.stringify({ role: nextRole }),
-                    });
-                    await loadUsers();
-                  } catch (err) {
-                    feedback.appendChild(el("div", { class: "alert alert-error", text: err.message }));
-                  }
-                },
-              })),
+              el("td", {}, actionCell),
             ]);
           })),
         ])));
@@ -4414,9 +4424,9 @@
       text: label,
       onClick: () => setMode(value),
     });
-    const lead = mode === "normal"
-      ? (fr ? "Cherchez par ville, domaine et pays." : "Search by city, field and country.")
-      : (fr ? "On part de vos réponses ; changez ce que vous voulez." : "Start from your answers and adjust anything.");
+    const normalLead = fr ? "Cherchez par ville, domaine et pays." : "Search by city, field and country.";
+    const advLead = fr ? "On part de vos réponses ; changez ce que vous voulez." : "Start from your answers and adjust anything.";
+    const lead = mode === "normal" ? normalLead : advLead;
     const header = el("header", { class: "explore-head" }, [
       el("div", {}, [
         el("h1", { text: t("exp_title") }),
@@ -4570,7 +4580,7 @@
       fields_importance: f.field ? 3 : 0,
       min_field_fit: f.field ? LOOKUP_MIN_FIELD_FIT : null,
       max_budget_eur: f.budget,
-      is_public: f.sector === "public" ? true : f.sector === "private" ? false : null,
+      is_public: { public: true, private: false }[f.sector] ?? null,
       preferences: [],
     };
   }
@@ -5059,7 +5069,9 @@
 
   function exploreChoiceSummary(q, expAnswers) {
     const cur = expAnswers[q.key];
-    const picked = q.multi ? (Array.isArray(cur) ? cur : []) : (cur ? [cur] : []);
+    const multiPicked = Array.isArray(cur) ? cur : [];
+    const singlePicked = cur ? [cur] : [];
+    const picked = q.multi ? multiPicked : singlePicked;
     if (picked.length === 0) return trLang("Any", "Peu importe");
     const first = (q.options.find((o) => o.value === picked[0]) || {}).label || picked[0];
     const short = String(first).replace(/\s*\(.*\)\s*$/, "");
@@ -5230,7 +5242,10 @@
 
   function formatExploreCountText(shown, total, oneEn, manyEn, oneFr, manyFr) {
     const isFr = api.getLang() === "fr";
-    const noun = (n) => (isFr ? (n === 1 ? oneFr : manyFr) : (n === 1 ? oneEn : manyEn));
+    const noun = (n) => {
+      if (isFr) return n === 1 ? oneFr : manyFr;
+      return n === 1 ? oneEn : manyEn;
+    };
     const fmt = (n) => Number(n).toLocaleString(api.getLang());
     if (total > shown) return isFr ? `${fmt(shown)} sur ${fmt(total)} ${noun(total)}` : `Showing ${fmt(shown)} of ${fmt(total)} ${noun(total)}`;
     return `${fmt(shown)} ${noun(shown)}`;
