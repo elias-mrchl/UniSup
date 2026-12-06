@@ -284,8 +284,8 @@ export default {
         grade: gradeInput.value,
       });
       writeFilters(filters);
-      if (filters.source === "parcoursup") renderParcoursupResults(results, filters);
-      else renderEuResults(results, filters, groupCodes);
+      if (filters.source === "parcoursup") renderParcoursupResults(results, filters).catch((err) => { console.error(err); });
+      else renderEuResults(results, filters, groupCodes).catch((err) => { console.error(err); });
     }
 
     const sourceButtons = [

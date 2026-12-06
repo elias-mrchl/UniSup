@@ -39,6 +39,8 @@ function loginForm(feedback, done) {
             const res = await api.post("/api/auth/login", { email: email.value.trim(), password: password.value });
             await signIn(res.token);
             done();
+          }).catch((err) => {
+            console.error(err);
           });
         },
       },
@@ -75,6 +77,8 @@ function registerForm(feedback, done) {
             });
             await signIn(res.token);
             done();
+          }).catch((err) => {
+            console.error(err);
           });
         },
       },
@@ -136,6 +140,8 @@ function profilePanel() {
             });
             await loadSession();
             replace(feedback, notice(t("account.saved"), "success"));
+          }).catch((err) => {
+            console.error(err);
           });
         },
       },
@@ -191,6 +197,8 @@ function prioritiesPanel() {
             await api.put("/api/preferences", { preferences: preferencesForGroups(weights) });
             await loadSession();
             replace(feedback, notice(t("account.prioritiesSaved"), "success"));
+          }).catch((err) => {
+            console.error(err);
           });
         },
       },

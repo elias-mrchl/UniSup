@@ -81,4 +81,6 @@ async function init() {
   startRouter(document.getElementById("main"), { onRender });
 }
 
-init();
+init().catch((err) => {
+  console.error(err);
+});

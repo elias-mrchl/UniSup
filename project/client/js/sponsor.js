@@ -293,7 +293,11 @@
             disabled: view.busy,
             text: tr("Stop the placement now", "Arrêter la mise en avant maintenant"),
             onClick: () => {
-              if (window.confirm(tr("Stop the featured placement now?", "Arrêter la mise en avant maintenant ?"))) post("/api/school/sponsorship/cancel");
+              if (window.confirm(tr("Stop the featured placement now?", "Arrêter la mise en avant maintenant ?"))) {
+                post("/api/school/sponsorship/cancel").catch((err) => {
+                  console.error(err);
+                });
+              }
             },
           })
         );
@@ -301,7 +305,9 @@
     }
 
     render();
-    load();
+    load().catch((err) => {
+      console.error(err);
+    });
     return panel;
   }
 

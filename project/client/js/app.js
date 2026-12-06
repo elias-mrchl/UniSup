@@ -2,6 +2,10 @@
   const api = window.UniSupApi;
   const HOUSING_VALUES = ["with_parents", "dorms", "rental_ease"];
 
+  function logAsyncError(err) {
+    console.error(err);
+  }
+
   function defaultOnboardingAnswers() {
     return {
       home_country: "",
@@ -239,7 +243,7 @@
       title: label,
       onClick: (e) => {
         e.stopPropagation();
-        toggleWishlist(u, { onToggle, onError });
+        toggleWishlist(u, { onToggle, onError }).catch(logAsyncError);
       },
     }, [
       svgBookmark(),
@@ -3311,7 +3315,7 @@
           renderRoute();
         } else {
           ob.optIdx = 0;
-          handleAdvance();
+          handleAdvance().catch(logAsyncError);
         }
       }
 
@@ -3328,7 +3332,7 @@
           } else {
             ob.answers[q.key] = opt.value;
             ob.optIdx = 0;
-            handleAdvance();
+            handleAdvance().catch(logAsyncError);
           }
           return;
         }
@@ -3344,7 +3348,7 @@
         if (!q.multi && q.autoDeduceLast && ob.optIdx === activeOpts.length - 2) {
           ob.answers[q.key] = activeOpts[activeOpts.length - 1].value;
           ob.optIdx = 0;
-          handleAdvance();
+          handleAdvance().catch(logAsyncError);
           return;
         }
 
@@ -3353,7 +3357,7 @@
           renderRoute();
         } else {
           ob.optIdx = 0;
-          handleAdvance();
+          handleAdvance().catch(logAsyncError);
         }
       }
 
@@ -3513,7 +3517,7 @@
                     text: isLast ? t("onb_see_suggestions") : t("onb_swipe_done_q"),
                     onClick: () => {
                       ob.optIdx = 0;
-                      handleAdvance();
+                      handleAdvance().catch(logAsyncError);
                     },
                   })
                 : el("button", {
@@ -3523,7 +3527,7 @@
                     onClick: () => {
                       ob.answers[q.key] = skipOpt ? skipOpt.value : (Array.isArray(ob.answers[q.key]) ? [] : "");
                       ob.optIdx = 0;
-                      handleAdvance();
+                      handleAdvance().catch(logAsyncError);
                     },
                   }),
             ]),
@@ -3560,7 +3564,7 @@
       text: t("onb_not_sure"),
       onClick: () => {
         ob.answers[q.key] = Array.isArray(ob.answers[q.key]) ? [] : "";
-        handleAdvance();
+        handleAdvance().catch(logAsyncError);
       },
     });
 
@@ -4019,7 +4023,7 @@
                 feedback.innerHTML = "";
                 try {
                   await api.request(`/api/universities/${u.id}`, { method: "DELETE" });
-                  loadUnis();
+                  await loadUnis();
                 } catch (err) {
                   feedback.appendChild(el("div", { class: "alert alert-error", text: err.message }));
                 }
@@ -4071,7 +4075,7 @@
               feedback.appendChild(el("div", { class: "alert alert-success", text: `Added ${nameInp.value.trim()}` }));
               nameInp.value = "";
               cityInp.value = "";
-              loadUnis();
+              await loadUnis();
             } catch (err) {
               feedback.appendChild(el("div", { class: "alert alert-error", text: err.message }));
             }
@@ -4095,14 +4099,14 @@
       ]),
       el("form", {
         class: "form-row-2",
-        onSubmit: (e) => { e.preventDefault(); loadUnis(); },
+        onSubmit: (e) => { e.preventDefault(); loadUnis().catch(logAsyncError); },
       }, [
         qInp,
         el("button", { type: "submit", class: "btn btn-secondary", text: "Search" }),
       ]),
       listSlot,
     ]));
-    loadUnis();
+    loadUnis().catch(logAsyncError);
   }
 
   function renderAdminCriteria(body) {
@@ -4204,7 +4208,7 @@
                       method: "PATCH",
                       body: JSON.stringify({ role: nextRole }),
                     });
-                    loadUsers();
+                    await loadUsers();
                   } catch (err) {
                     feedback.appendChild(el("div", { class: "alert alert-error", text: err.message }));
                   }
@@ -4223,14 +4227,14 @@
       feedback,
       el("form", {
         class: "form-row-2",
-        onSubmit: (e) => { e.preventDefault(); loadUsers(); },
+        onSubmit: (e) => { e.preventDefault(); loadUsers().catch(logAsyncError); },
       }, [
         qInp,
         el("button", { type: "submit", class: "btn btn-secondary", text: "Search" }),
       ]),
       listSlot,
     ]));
-    loadUsers();
+    loadUsers().catch(logAsyncError);
   }
 
   function renderAdmin(root) {
@@ -4293,7 +4297,7 @@
     else if (state.adminTab === "criteria") renderAdminCriteria(body);
     else if (state.adminTab === "users") renderAdminUsers(body);
     else if (state.adminTab === "schools" && window.UniSupSchool) window.UniSupSchool.renderAdminSchools(body);
-    else renderAdminOverview(body);
+    else renderAdminOverview(body).catch(logAsyncError);
   }
 
   /* ---------------- EXPLORE PAGE (/explore) ---------------- */
@@ -4443,7 +4447,7 @@
       role: "search",
       onSubmit: (e) => {
         e.preventDefault();
-        run();
+        run().catch(logAsyncError);
       },
     }, [
       field("lk-city", tr("City", "Ville"), el("div", {}, [cityInp, cityList])),
@@ -4760,7 +4764,7 @@
       resultsSlot,
     ]));
 
-    if (LOOKUP_PARAMS.some((k) => params.has(k))) run();
+    if (LOOKUP_PARAMS.some((k) => params.has(k))) run().catch(logAsyncError);
     else {
       resultsSlot.appendChild(el("p", {
         class: "lookup-start",
@@ -5140,7 +5144,7 @@
     function scheduleSearch(delay = 220) {
       clearTimeout(searchTimer);
       searchTimer = window.setTimeout(() => {
-        runSearch();
+        runSearch().catch(logAsyncError);
       }, delay);
     }
 
@@ -5228,7 +5232,7 @@
               class: "exp-sort-select",
               onChange: (e) => {
                 sortMode = e.target.value;
-                runSearch();
+                runSearch().catch(logAsyncError);
               },
             }, [
               el("option", { value: "match", selected: sortMode === "match", text: fr ? "Meilleur choix" : "Best fit" }),
@@ -5246,7 +5250,7 @@
             class: `btn btn-secondary btn-sm ${showUnisupMap ? "is-active" : ""}`,
             onClick: () => {
               showUnisupMap = !showUnisupMap;
-              runSearch();
+              runSearch().catch(logAsyncError);
             },
             "aria-pressed": String(showUnisupMap),
           }, [icon("mapPin", 16), el("span", { text: showUnisupMap ? (fr ? "Masquer la carte" : "Hide map") : (fr ? "Voir la carte" : "Show map") })])
@@ -5422,7 +5426,7 @@
           resultsSlot.appendChild(el("div", { class: "results-table-wrap" }, table));
           const pager = renderPagination(euPage, totalEu, limit, (nextPage) => {
             euPage = nextPage;
-            runSearch();
+            runSearch().catch(logAsyncError);
           });
           if (pager) resultsSlot.appendChild(pager);
         } catch (err) {
@@ -5518,7 +5522,7 @@
           resultsSlot.appendChild(el("div", { class: "results-table-wrap" }, table));
           const pager = renderPagination(psPage, totalPs, limit, (nextPage) => {
             psPage = nextPage;
-            runSearch();
+            runSearch().catch(logAsyncError);
           });
           if (pager) resultsSlot.appendChild(pager);
         } catch (err) {
@@ -5622,7 +5626,7 @@
             })),
             (idx) => {
               const target = rows[idx];
-              if (target) openUniversityModal(target.id);
+              if (target) openUniversityModal(target.id).catch(logAsyncError);
             }
           );
         }
@@ -5854,7 +5858,7 @@
         el("div", { class: "workspace-grid exp-grid" }, [sidebar, el("div", { class: "exp-main-col" }, resultsSlot)]),
       ])
     );
-    runSearch();
+    runSearch().catch(logAsyncError);
   }
 
   /* ---------------- WISHLIST PAGE (/wishlist) ---------------- */
@@ -6195,9 +6199,14 @@
     const doc = document.documentElement;
     if (!doc.classList.contains("app-loading")) return;
     const font = document.fonts && document.fonts.load ? document.fonts.load('800 16px "Archivo"').catch(() => null) : null;
-    Promise.race([font, new Promise((resolve) => window.setTimeout(resolve, 1200))]).then(() => {
-      window.requestAnimationFrame(() => doc.classList.remove("app-loading"));
-    });
+    Promise.race([font, new Promise((resolve) => window.setTimeout(resolve, 1200))])
+      .then(() => {
+        window.requestAnimationFrame(() => doc.classList.remove("app-loading"));
+      })
+      .catch((err) => {
+        console.warn(err);
+        window.requestAnimationFrame(() => doc.classList.remove("app-loading"));
+      });
   }
 
   // A blank page tells nobody what failed: say it, and keep the details in the console.

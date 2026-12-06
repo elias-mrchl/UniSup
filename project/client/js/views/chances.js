@@ -144,7 +144,7 @@ export default {
         schools.forEach((s) => schoolSelect.append(h("option", { value: String(s.id), text: `${s.name} (${s.city})` })));
         const preset = query.get("school");
         if (preset && schools.some((s) => String(s.id) === preset)) schoolSelect.value = preset;
-        compute();
+        compute().catch((err) => { console.error(err); });
       })
       .catch((err) => replace(result, notice(err.message, "error")));
 
@@ -158,7 +158,7 @@ export default {
           {},
           h(
             "form.panel.form-grid",
-            { on: { submit: (event) => { event.preventDefault(); compute(); } } },
+            { on: { submit: (event) => { event.preventDefault(); compute().catch((err) => { console.error(err); }); } } },
             field(t("chances.school"), schoolSelect),
             h("div.field", {}, h("span.field-label", { text: `${t("chances.grade")} (/20)` }), grade.element),
             field(t("chances.budget"), budgetInput),

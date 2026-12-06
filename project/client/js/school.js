@@ -13,6 +13,10 @@
   const isSchool = () => Boolean(state.user && state.user.role === "school");
   const isStudent = () => Boolean(state.user && state.user.role === "student");
 
+  function logAsyncError(err) {
+    console.error(err);
+  }
+
   function when(raw) {
     if (!raw) return "";
     const date = new Date(String(raw).replace(" ", "T") + "Z");
@@ -118,8 +122,10 @@
       if (node) node.hidden = !visible;
     });
     if (showMessages && !unreadTimer) {
-      refreshUnread();
-      unreadTimer = setInterval(refreshUnread, UNREAD_POLL_MS);
+      refreshUnread().catch(logAsyncError);
+      unreadTimer = setInterval(() => {
+        refreshUnread().catch(logAsyncError);
+      }, UNREAD_POLL_MS);
     } else if (!showMessages && unreadTimer) {
       clearInterval(unreadTimer);
       unreadTimer = null;
@@ -199,7 +205,7 @@
             onClick: () => {
               view.status = value;
               renderTabs();
-              load(true);
+              load(true).catch(logAsyncError);
             },
           })
         );
@@ -268,8 +274,8 @@
     }
 
     function reload() {
-      loadOverview();
-      load(true);
+      loadOverview().catch(logAsyncError);
+      load(true).catch(logAsyncError);
     }
 
     let timer = null;
@@ -277,7 +283,7 @@
       clearTimeout(timer);
       timer = setTimeout(() => {
         view.q = search.value.trim();
-        load(true);
+        load(true).catch(logAsyncError);
       }, 250);
     });
 
@@ -649,8 +655,8 @@
         return;
       }
       if (document.hidden) return;
-      loadThreads().catch(() => {});
-      if (chat.openId) openThread(chat.openId, true);
+      loadThreads().catch(logAsyncError);
+      if (chat.openId) openThread(chat.openId, true).catch(logAsyncError);
     }, POLL_MS);
   }
 
@@ -912,7 +918,7 @@
         showCreated(res.school_account, password);
         form.reset();
         picked.university = null;
-        loadAccounts(true);
+        await loadAccounts(true);
       } catch (err) {
         feedback.appendChild(notice(err.message, "error"));
       }
@@ -931,7 +937,7 @@
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
         view.q = search.value.trim();
-        loadAccounts(true);
+        loadAccounts(true).catch(logAsyncError);
       }, 250);
     });
 
@@ -943,7 +949,7 @@
         el("div", { style: "margin-top:14px;" }, [listSlot, moreSlot]),
       ])
     );
-    loadAccounts(true);
+    loadAccounts(true).catch(logAsyncError);
   }
 
   window.UniSupSchool = { syncNav, decorateUniversityDialog, renderAdminSchools, redirectAfterLogin: () => (isSchool() ? "/school" : null) };

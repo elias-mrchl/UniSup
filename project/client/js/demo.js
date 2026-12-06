@@ -319,7 +319,7 @@
     // On the questions the arrows swipe the cards (handled by app.js)
     if (state.demo.step === "onboarding") return;
     e.preventDefault();
-    if (e.key === "ArrowRight") advance();
+    if (e.key === "ArrowRight") advance().catch((err) => { console.error(err); });
     else prev();
   });
 
