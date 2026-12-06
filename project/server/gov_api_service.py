@@ -208,7 +208,7 @@ def _formation_code(rec: dict[str, Any], idx: int) -> str:
         ta = qs.get("g_ta_cod", [None])[0]
         if ta:
             return f"{ta}-{idx}"
-    digest = hashlib.sha1(json.dumps(rec, sort_keys=True).encode("utf-8")).hexdigest()[:12]
+    digest = hashlib.sha256(json.dumps(rec, sort_keys=True).encode("utf-8")).hexdigest()[:12]
     return f"h-{digest}"
 
 
