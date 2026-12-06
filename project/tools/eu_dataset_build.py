@@ -90,13 +90,13 @@ _PRIVATE_NAME = re.compile(
 # --------------------------------------------------------------------------- category rules
 _RULES: list[tuple[str, re.Pattern[str]]] = [
     ("engineering_school", re.compile(r"\b(arts et metiers|institut national des sciences appliquees|insa|ecole centrale|centrale|ecole des mines|mines|telecom|espci|chimie parist\w*|imt)\b")),
-    ("open_online", re.compile(r"\b(open univer\w*|distance|fernuniv\w*|online|uned|universidade aberta|open universiteit|e learning)\b")),
+    ("open_online", re.compile(r"\b(open univer\w*|distance|fernuniv\w*|online|uned|universidade aberta|e learning)\b")),
     ("grande_ecole", re.compile(r"\b(ecole normale superieure|ecole polytechnique|ecole pratique des hautes etudes(?! commerc)|ecole des chartes|college de france|grande ecole)\b")),
     ("law_political", re.compile(r"\b(sciences po|institut d etudes politiques|political|politi\w+ science\w*|diplomat\w*|public administration|school of law|faculty of law|jurid\w*|rechts\w*)\b")),
     ("medical_health", re.compile(r"\b(medic\w*|medizin\w*|health|gesundheit\w*|pharma\w*|farmac\w*|nursing|dental|stomatolog\w*|sanit\w*|sante|gezondheid|karolinska|kinesi\w*|physiotherap\w*|ifsi|infirmier\w*)\b")),
     ("agricultural_vet", re.compile(r"\b(agri\w*|agro\w*|veterin\w*|forest\w*|landwirtschaft\w*|life sciences|natural resources|tierarzt\w*|wageningen|horticult\w*|boku|institut agro)\b")),
     ("sports_staps", re.compile(r"\b(sport\w*|physical education|staps|idrott\w*|gymnastik)\b")),
-    ("hospitality_tourism", re.compile(r"\b(hotel\w*|hospitality|tourism|touris\w*|culinary|gastronom\w*|hotelier)\b")),
+    ("hospitality_tourism", re.compile(r"\b(hotel\w*|hospitality|touris\w*|culinary|gastronom\w*)\b")),
     ("journalism_media", re.compile(r"\b(journalis\w*|media|communication\w*|audiovis\w*)\b")),
     ("social_work", re.compile(r"\b(social work|sozialarbeit|soziale arbeit|travail social|sociaal werk|efts)\b")),
     ("teacher_education", re.compile(r"\b(pedagog\w*|padagog\w*|teacher\w*|inspe|lehrer\w*|magisteri\w*|education\w* univer\w*|university of education|institute of education)\b")),
