@@ -4789,7 +4789,7 @@
         stop: () => timers.forEach(clearTimeout),
         finish: () => new Promise((resolve) => {
           timers.forEach(clearTimeout);
-          label.textContent = steps[steps.length - 1];
+          label.textContent = steps.at(-1);
           bar.style.transform = "scaleX(1)";
           setTimeout(resolve, 260);
         }),
