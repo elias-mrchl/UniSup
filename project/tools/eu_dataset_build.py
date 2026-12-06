@@ -841,14 +841,15 @@ def apply_eter(
 # In the UK, "academy" and "college" mostly mean secondary schools and
 # further-education colleges. Keep the official higher-education providers
 # (ETER) and the universities.
-_GB_CAMPUS = re.compile(r"(?:,.*\bcampus\b)|(?:\bcampus\s*$)")
+_GB_COMMA_CAMPUS = re.compile(r",.*\bcampus\b")
+_GB_END_CAMPUS = re.compile(r"\bcampus\s*$")
 
 
 def keep_gb(rec: dict[str, Any]) -> bool:
     if rec["country"] != "GB":
         return True
     name = fold(rec["name_en"]) or fold(rec["name"])
-    if _GB_CAMPUS.search(name):
+    if _GB_COMMA_CAMPUS.search(name) or _GB_END_CAMPUS.search(name):
         return False
     return bool(rec.get("eter")) or bool(re.search(r"\bunivers\w*", name))
 
