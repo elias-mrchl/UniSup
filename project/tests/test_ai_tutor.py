@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import secrets
 import sys
 import tempfile
 import threading
@@ -89,7 +90,7 @@ class TutorTest(unittest.TestCase):
         TutorTest.count += 1
         status, res = self._req(
             "/api/auth/register",
-            {"email": f"student{self.count}@example.eu", "password": "secret-pass", "full_name": "Camille Durand"},
+            {"email": f"student{self.count}@example.eu", "password": secrets.token_urlsafe(12), "full_name": "Camille Durand"},
         )
         self.assertEqual(status, 201)
         return res["token"]

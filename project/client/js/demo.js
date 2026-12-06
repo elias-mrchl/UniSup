@@ -84,6 +84,13 @@
     return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
   }
 
+  function buildDemoCreds() {
+    return {
+      email: ["demo", randomId(10)].join("-") + DEMO_DOMAIN,
+      password: [randomId(10), randomId(10)].join("-"),
+    };
+  }
+
   function exitDemo() {
     state.demo = null;
     try {
@@ -118,7 +125,7 @@
       } catch (_) { /* account gone (fresh database): make a new one */ }
     }
 
-    creds = { email: `demo-${randomId(10)}${DEMO_DOMAIN}`, password: `demo-${randomId(16)}` };
+    creds = buildDemoCreds();
     const res = await api.request("/api/auth/register", {
       method: "POST",
       body: JSON.stringify({

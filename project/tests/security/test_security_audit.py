@@ -12,6 +12,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -27,6 +28,9 @@ if str(REPO_ROOT) not in sys.path:
 
 from project.server import config
 from project.server.main import create_server
+
+_TEST_PW = secrets.token_urlsafe(12)
+_WRONG_PW = secrets.token_urlsafe(12)
 
 # All security proofs are now active regression tests (expected to pass).
 def proof(test):
@@ -52,7 +56,7 @@ class SecurityProofTests(unittest.TestCase):
             "/api/auth/register",
             {
                 "email": "student_attacker@example.com",
-                "password": "Password123!",
+                "password": _TEST_PW,
                 "full_name": "Student Attacker",
             },
         )
@@ -200,7 +204,7 @@ class SecurityProofTests(unittest.TestCase):
         payload = json.dumps(
             {
                 "email": "badnum@example.com",
-                "password": "Password123!",
+                "password": _TEST_PW,
                 "grade_avg": "not_a_number",
             }
         )
@@ -414,10 +418,10 @@ lib.search_universities(u, 1, ctypes.byref(q), res)
     def test_security_login_rate_limiting_throttles_bruteforce(self) -> None:
         """Repeated failed logins for one email must trigger HTTP 429."""
         email = "bruteforce_target@example.com"
-        self._json_req("POST", "/api/auth/register", {"email": email, "password": "StrongPass123!"})
+        self._json_req("POST", "/api/auth/register", {"email": email, "password": _TEST_PW})
         statuses = []
         for _ in range(11):
-            status, _ = self._json_req("POST", "/api/auth/login", {"email": email, "password": "WrongPassword!"})
+            status, _ = self._json_req("POST", "/api/auth/login", {"email": email, "password": _WRONG_PW})
             statuses.append(status)
         self.assertEqual(statuses[-1], 429)
 

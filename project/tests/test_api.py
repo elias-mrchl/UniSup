@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import secrets
 import sys
 import tempfile
 import threading
@@ -15,6 +16,11 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from project.server.main import create_server
+
+_ALICE_PW = secrets.token_urlsafe(12)
+_BOB_PW = secrets.token_urlsafe(12)
+_BOB_NEW_PW = secrets.token_urlsafe(12)
+_OTHER_PW = secrets.token_urlsafe(12)
 
 
 class UniSupApiTest(unittest.TestCase):
@@ -141,7 +147,7 @@ class UniSupApiTest(unittest.TestCase):
             method="POST",
             body={
                 "email": "alice@example.eu",
-                "password": "secret-password",
+                "password": _ALICE_PW,
                 "full_name": "Alice Dupont",
                 "preferred_lang": "fr",
                 "grade_avg": 15.5,
@@ -155,7 +161,7 @@ class UniSupApiTest(unittest.TestCase):
         status, _ = self._req(
             "/api/auth/register",
             method="POST",
-            body={"email": "alice@example.eu", "password": "secret-password"},
+            body={"email": "alice@example.eu", "password": _ALICE_PW},
         )
         self.assertEqual(status, 409)
 
@@ -182,7 +188,7 @@ class UniSupApiTest(unittest.TestCase):
         status, login = self._req(
             "/api/auth/login",
             method="POST",
-            body={"email": "alice@example.eu", "password": "secret-password"},
+            body={"email": "alice@example.eu", "password": _ALICE_PW},
         )
         self.assertEqual(status, 200)
         self.__class__.token = login["token"]
@@ -365,14 +371,14 @@ class UniSupApiTest(unittest.TestCase):
         status, reg = self._req(
             "/api/auth/register",
             method="POST",
-            body={"email": "bob@example.eu", "password": "bob-password", "full_name": "Bob"},
+            body={"email": "bob@example.eu", "password": _BOB_PW, "full_name": "Bob"},
         )
         self.assertEqual(status, 201)
         token = reg["token"]
         self._req(
             "/api/auth/register",
             method="POST",
-            body={"email": "taken@example.eu", "password": "whatever1"},
+            body={"email": "taken@example.eu", "password": _OTHER_PW},
         )
 
         status, _ = self._req("/api/auth/me", method="PUT", body={"full_name": "Nope"})
@@ -408,7 +414,7 @@ class UniSupApiTest(unittest.TestCase):
         status, other = self._req(
             "/api/auth/login",
             method="POST",
-            body={"email": "bob.martin@example.eu", "password": "bob-password"},
+            body={"email": "bob.martin@example.eu", "password": _BOB_PW},
         )
         self.assertEqual(status, 200)
         other_token = other["token"]
@@ -416,21 +422,21 @@ class UniSupApiTest(unittest.TestCase):
         status, _ = self._req(
             "/api/auth/password",
             method="PUT",
-            body={"current_password": "wrong-one", "new_password": "brand-new-pass"},
+            body={"current_password": "wrong-one", "new_password": _BOB_NEW_PW},
             token=token,
         )
         self.assertEqual(status, 403)
         status, _ = self._req(
             "/api/auth/password",
             method="PUT",
-            body={"current_password": "bob-password", "new_password": "123"},
+            body={"current_password": _BOB_PW, "new_password": "123"},
             token=token,
         )
         self.assertEqual(status, 400)
         status, _ = self._req(
             "/api/auth/password",
             method="PUT",
-            body={"current_password": "bob-password", "new_password": "brand-new-pass"},
+            body={"current_password": _BOB_PW, "new_password": _BOB_NEW_PW},
             token=token,
         )
         self.assertEqual(status, 200)
@@ -441,19 +447,19 @@ class UniSupApiTest(unittest.TestCase):
         status, _ = self._req(
             "/api/auth/login",
             method="POST",
-            body={"email": "bob.martin@example.eu", "password": "brand-new-pass"},
+            body={"email": "bob.martin@example.eu", "password": _BOB_NEW_PW},
         )
         self.assertEqual(status, 200)
 
-        status, _ = self._req("/api/auth/me", method="DELETE", body={"password": "bob-password"}, token=token)
+        status, _ = self._req("/api/auth/me", method="DELETE", body={"password": _BOB_PW}, token=token)
         self.assertEqual(status, 403)
-        status, _ = self._req("/api/auth/me", method="DELETE", body={"password": "brand-new-pass"}, token=token)
+        status, _ = self._req("/api/auth/me", method="DELETE", body={"password": _BOB_NEW_PW}, token=token)
         self.assertEqual(status, 200)
         self.assertEqual(self._req("/api/auth/me", token=token)[0], 401)
         status, _ = self._req(
             "/api/auth/login",
             method="POST",
-            body={"email": "bob.martin@example.eu", "password": "brand-new-pass"},
+            body={"email": "bob.martin@example.eu", "password": _BOB_NEW_PW},
         )
         self.assertEqual(status, 401)
 
@@ -461,7 +467,7 @@ class UniSupApiTest(unittest.TestCase):
         status, reg = self._req(
             "/api/auth/register",
             method="POST",
-            body={"email": "dup-prefs@example.eu", "password": "secret-password", "full_name": "Dup Test"},
+            body={"email": "dup-prefs@example.eu", "password": _ALICE_PW, "full_name": "Dup Test"},
         )
         self.assertEqual(status, 201)
         token = reg["token"]

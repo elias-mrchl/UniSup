@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import secrets
 import sys
 import tempfile
 import threading
@@ -84,7 +85,7 @@ class WishlistApiTest(unittest.TestCase):
         status, data = self._req(
             "/api/auth/register",
             method="POST",
-            body={"email": email, "password": "password123", "full_name": "Student"},
+            body={"email": email, "password": secrets.token_urlsafe(12), "full_name": "Student"},
         )
         self.assertEqual(status, 201)
         return data["token"]

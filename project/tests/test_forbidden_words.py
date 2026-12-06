@@ -1,6 +1,7 @@
 """Tests for the forbidden_words database table and username moderation."""
 
 from pathlib import Path
+import secrets
 import sys
 import tempfile
 import unittest
@@ -90,12 +91,13 @@ class ForbiddenWordsTest(unittest.TestCase):
             self.assertIsNone(forbidden_words.find_forbidden_word(conn, "Jean Zorglub"))
 
     def test_register_and_update_profile_reject_forbidden_username(self) -> None:
+        pw = secrets.token_urlsafe(12)
         with db.get_connection(self.db_path) as conn:
             status, body = auth.register_user(
                 conn,
                 {
                     "email": "bad@example.com",
-                    "password": "secret123",
+                    "password": pw,
                     "full_name": "Jean Merde",
                 },
                 "fr",
@@ -107,7 +109,7 @@ class ForbiddenWordsTest(unittest.TestCase):
                 conn,
                 {
                     "email": "good@example.com",
-                    "password": "secret123",
+                    "password": pw,
                     "full_name": "Claire Martin",
                 },
                 "fr",

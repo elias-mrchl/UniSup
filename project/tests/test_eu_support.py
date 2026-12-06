@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import secrets
 import sqlite3
 import sys
 import tempfile
@@ -542,7 +543,7 @@ class HttpApiEuTest(unittest.TestCase):
         conn = http.client.HTTPConnection(self.host, self.port, timeout=5)
         status, reg = self._json(
             conn, "POST", "/api/auth/register",
-            {"email": "eu@example.com", "password": "secret12", "home_country": "Allemagne", "home_city": "Köln"},
+            {"email": "eu@example.com", "password": secrets.token_urlsafe(12), "home_country": "Allemagne", "home_city": "Köln"},
         )
         self.assertEqual(status, 201)
         self.assertEqual(reg["user"]["home_country"], "DE")

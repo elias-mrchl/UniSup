@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import secrets
 import sys
 import tempfile
 import unittest
@@ -29,11 +30,12 @@ class DefaultAdminSecurityProof(unittest.TestCase):
             )
 
     def test_explicit_admin_provisioning_still_works(self) -> None:
+        admin_pw = secrets.token_urlsafe(14)
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = os.path.join(tmpdir, "explicit_admin.db")
             db.init_db(db_path, seed_universities=True)
             with db.get_connection(db_path) as conn:
-                info = admin_service.ensure_admin_user(conn, "ops@example.edu", "StrongAdminPass123!")
+                info = admin_service.ensure_admin_user(conn, "ops@example.edu", admin_pw)
                 row = conn.execute(
                     "SELECT email, role FROM users WHERE id = ?",
                     (info["id"],),
@@ -45,28 +47,30 @@ class DefaultAdminSecurityProof(unittest.TestCase):
     def test_promoting_existing_user_resets_password_and_revokes_tokens(self) -> None:
         from project.server import auth
 
+        old_pw = secrets.token_urlsafe(14)
+        new_pw = secrets.token_urlsafe(14)
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = os.path.join(tmpdir, "promote_admin.db")
             db.init_db(db_path, seed_universities=False)
             with db.get_connection(db_path) as conn:
                 status, reg = auth.register_user(
                     conn,
-                    {"email": "ops@example.edu", "password": "StudentOldPass123!"},
+                    {"email": "ops@example.edu", "password": old_pw},
                     "en",
                 )
                 self.assertEqual(status, 201)
                 old_token = reg["token"]
-                admin_service.ensure_admin_user(conn, "ops@example.edu", "StrongAdminPass123!")
+                admin_service.ensure_admin_user(conn, "ops@example.edu", new_pw)
                 self.assertIsNone(auth.get_user_by_token(conn, old_token))
                 old_login_status, _ = auth.login_user(
                     conn,
-                    {"email": "ops@example.edu", "password": "StudentOldPass123!"},
+                    {"email": "ops@example.edu", "password": old_pw},
                     "en",
                 )
                 self.assertEqual(old_login_status, 401)
                 new_login_status, _ = auth.login_user(
                     conn,
-                    {"email": "ops@example.edu", "password": "StrongAdminPass123!"},
+                    {"email": "ops@example.edu", "password": new_pw},
                     "en",
                 )
                 self.assertEqual(new_login_status, 200)

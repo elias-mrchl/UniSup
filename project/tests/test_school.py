@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import secrets
 import sqlite3
 import sys
 import tempfile
@@ -18,6 +19,9 @@ if str(REPO_ROOT) not in sys.path:
 
 from project.server import config, db, messaging_service, school_demo, school_service, seed_data
 from project.server.main import create_server
+
+_TEST_STUDENT_PW = secrets.token_urlsafe(12)
+_TEST_SCHOOL_PW = secrets.token_urlsafe(12)
 
 
 class SchoolTestCase(unittest.TestCase):
@@ -64,13 +68,13 @@ class SchoolTestCase(unittest.TestCase):
         return f"{prefix}{self.counter}@test.example"
 
     def student(self, name="Test Student", **extra):
-        body = {"email": self.new_email("stu"), "password": "secret12", "full_name": name, **extra}
+        body = {"email": self.new_email("stu"), "password": _TEST_STUDENT_PW, "full_name": name, **extra}
         status, res = self.req("/api/auth/register", "POST", body)
         self.assertEqual(status, 201, res)
         return res["token"], res["user"]
 
     def school(self, university_id):
-        email, password = self.new_email("school"), "schoolpass1"
+        email, password = self.new_email("school"), _TEST_SCHOOL_PW
         with db.get_connection(self.db_path) as conn:
             status, res = school_service.create_school_account(conn, email, password, university_id, "Admissions", "en")
         self.assertEqual(status, 201, res)
@@ -90,7 +94,7 @@ class AccountsAndApplicationsTest(SchoolTestCase):
 
     def test_only_admins_create_school_accounts(self) -> None:
         student_token, _ = self.student()
-        payload = {"email": self.new_email("dean"), "password": "schoolpass1", "university_id": self.delft}
+        payload = {"email": self.new_email("dean"), "password": _TEST_SCHOOL_PW, "university_id": self.delft}
         self.assertEqual(self.req("/api/admin/schools", "POST", payload)[0], 401)
         self.assertEqual(self.req("/api/admin/schools", "POST", payload, student_token)[0], 403)
 
@@ -116,7 +120,7 @@ class AccountsAndApplicationsTest(SchoolTestCase):
     def test_admin_lists_school_accounts_without_credentials(self) -> None:
         admin_token, _ = self.admin()
         email = self.new_email("listed")
-        payload = {"email": email, "password": "schoolpass1", "university_id": self.leuven, "full_name": "Registrar"}
+        payload = {"email": email, "password": _TEST_SCHOOL_PW, "university_id": self.leuven, "full_name": "Registrar"}
         self.assertEqual(self.req("/api/admin/schools", "POST", payload, admin_token)[0], 201)
 
         student_token, _ = self.student()

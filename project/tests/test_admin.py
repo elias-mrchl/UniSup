@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import secrets
 import sys
 import tempfile
 import threading
@@ -17,6 +18,9 @@ if str(REPO_ROOT) not in sys.path:
 from project.server import admin_service, db
 from project.server.main import create_server
 
+_ADMIN_PW = secrets.token_urlsafe(12)
+_STUDENT_PW = secrets.token_urlsafe(12)
+
 
 class AdminApiTests(unittest.TestCase):
     @classmethod
@@ -30,16 +34,16 @@ class AdminApiTests(unittest.TestCase):
         cls.thread.start()
 
         with db.get_connection(cls.db_path) as conn:
-            admin_info = admin_service.ensure_admin_user(conn, "admin@unisup.eu", "AdminPass123!", "Site Admin")
+            admin_info = admin_service.ensure_admin_user(conn, "admin@unisup.eu", _ADMIN_PW, "Site Admin")
             cls.admin_id = admin_info["id"]
 
-        _, login_admin = cls._req("POST", "/api/auth/login", {"email": "admin@unisup.eu", "password": "AdminPass123!"})
+        _, login_admin = cls._req("POST", "/api/auth/login", {"email": "admin@unisup.eu", "password": _ADMIN_PW})
         cls.admin_token = login_admin["token"]
 
         _, reg_student = cls._req(
             "POST",
             "/api/auth/register",
-            {"email": "student@unisup.eu", "password": "StudentPass123!", "full_name": "Student User"},
+            {"email": "student@unisup.eu", "password": _STUDENT_PW, "full_name": "Student User"},
         )
         cls.student_token = reg_student["token"]
         cls.student_id = reg_student["user"]["id"]
