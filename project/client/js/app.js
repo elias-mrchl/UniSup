@@ -2369,6 +2369,13 @@
     return wrap;
   }
 
+  function createTargetCityRemoveHandler(ob, place, onUpdate) {
+    return () => {
+      ob.answers.target_cities = ob.answers.target_cities.filter((c) => c !== place);
+      onUpdate();
+    };
+  }
+
   function buildCityTagChip(place, onRemove) {
     return el("span", { class: "ob-tag" }, [
       icon("mapPin", 13),
@@ -2413,14 +2420,13 @@
 
     function renderTags() {
       tagsRow.innerHTML = "";
-      ob.answers.target_cities.forEach((place) => {
-        const onRemove = () => {
-          ob.answers.target_cities = ob.answers.target_cities.filter((c) => c !== place);
-          renderTags();
-          refreshProgressBar();
-        };
-        tagsRow.appendChild(buildCityTagChip(place, onRemove));
-      });
+      const onUpdate = () => {
+        renderTags();
+        refreshProgressBar();
+      };
+      for (const place of ob.answers.target_cities) {
+        tagsRow.appendChild(buildCityTagChip(place, createTargetCityRemoveHandler(ob, place, onUpdate)));
+      }
     }
 
     function addPlace(place) {
@@ -2503,6 +2509,18 @@
 
   // opts.key    answers key to edit ("countries" = study countries, "home_country" = residence)
   // opts.single store one code as a string instead of a list
+  function createCountryRemoveHandler(ob, key, code, accessors, onUpdate) {
+    return () => {
+      accessors.setCodes(accessors.getCodes().filter((c) => c !== code));
+      if (key === "home_country") {
+        ob.answers.home_city = "";
+        ob.answers.home_lat = null;
+        ob.answers.home_lon = null;
+      }
+      onUpdate();
+    };
+  }
+
   function buildCountryTagChip(label, onRemove) {
     return el("span", { class: "ob-tag" }, [
       icon("globe", 13),
@@ -2561,22 +2579,17 @@
 
     function renderTags() {
       tagsRow.innerHTML = "";
-      getCodes().forEach((code) => {
+      const accessors = { getCodes, setCodes };
+      const onUpdate = () => {
+        renderTags();
+        renderList();
+        refreshProgressBar();
+      };
+      for (const code of getCodes()) {
         const entry = EU_COUNTRIES.find((c) => c.code === code);
         const label = entry ? `${countryName(entry, lang)} (${entry.code})` : code;
-        const onRemove = () => {
-          setCodes(getCodes().filter((c) => c !== code));
-          if (key === "home_country") {
-            ob.answers.home_city = "";
-            ob.answers.home_lat = null;
-            ob.answers.home_lon = null;
-          }
-          renderTags();
-          renderList();
-          refreshProgressBar();
-        };
-        tagsRow.appendChild(buildCountryTagChip(label, onRemove));
-      });
+        tagsRow.appendChild(buildCountryTagChip(label, createCountryRemoveHandler(ob, key, code, accessors, onUpdate)));
+      }
     }
 
     function addCountry(code) {
@@ -4845,11 +4858,12 @@
       const built = buildLookupMapAndMarkers(mapEl, all, list);
       map = built.map;
 
+      const getMap = () => map;
       function paint() {
         list.innerHTML = "";
-        sortLookupRows(all, sortMode).slice(0, shown).forEach((u) => {
-          list.appendChild(buildLookupResultRow(u, f, built.markers, () => map));
-        });
+        for (const u of sortLookupRows(all, sortMode).slice(0, shown)) {
+          list.appendChild(buildLookupResultRow(u, f, built.markers, getMap));
+        }
         moreBtn.hidden = shown >= all.length;
       }
       sortSel.addEventListener("change", () => { sortMode = sortSel.value; paint(); });
