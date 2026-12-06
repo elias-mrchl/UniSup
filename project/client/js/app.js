@@ -2361,6 +2361,35 @@
     return wrap;
   }
 
+  function buildCityTagChip(place, onRemove) {
+    return el("span", { class: "ob-tag" }, [
+      icon("mapPin", 13),
+      el("span", { text: place }),
+      el("button", {
+        type: "button",
+        class: "ob-tag-remove",
+        "aria-label": `Remove ${place}`,
+        text: "×",
+        onClick: onRemove,
+      }),
+    ]);
+  }
+
+  function buildCityAutoOptionBtn(p, isActive, onPick) {
+    return el("button", {
+      type: "button",
+      class: `ob-auto-item ${isActive ? "active" : ""}`,
+      role: "option",
+      onMouseDown: (e) => {
+        e.preventDefault();
+        onPick(p.name);
+      },
+    }, [
+      el("span", { text: p.name }),
+      el("span", { class: "brand-sub", text: placeSubLabel(p) }),
+    ]);
+  }
+
   function buildCityMultiAutocomplete(ob, refreshProgressBar) {
     const wrap = el("div", { class: "ob-auto-wrap" });
     const inp = el("input", {
@@ -2377,23 +2406,12 @@
     function renderTags() {
       tagsRow.innerHTML = "";
       ob.answers.target_cities.forEach((place) => {
-        tagsRow.appendChild(
-          el("span", { class: "ob-tag" }, [
-            icon("mapPin", 13),
-            el("span", { text: place }),
-            el("button", {
-              type: "button",
-              class: "ob-tag-remove",
-              "aria-label": `Remove ${place}`,
-              text: "×",
-              onClick: () => {
-                ob.answers.target_cities = ob.answers.target_cities.filter((c) => c !== place);
-                renderTags();
-                refreshProgressBar();
-              },
-            }),
-          ])
-        );
+        const onRemove = () => {
+          ob.answers.target_cities = ob.answers.target_cities.filter((c) => c !== place);
+          renderTags();
+          refreshProgressBar();
+        };
+        tagsRow.appendChild(buildCityTagChip(place, onRemove));
       });
     }
 
@@ -2425,20 +2443,7 @@
       }
       if (activeIdx >= matches.length) activeIdx = matches.length - 1;
       matches.forEach((p, idx) => {
-        list.appendChild(
-          el("button", {
-            type: "button",
-            class: `ob-auto-item ${idx === activeIdx ? "active" : ""}`,
-            role: "option",
-            onMouseDown: (e) => {
-              e.preventDefault();
-              addPlace(p.name);
-            },
-          }, [
-            el("span", { text: p.name }),
-            el("span", { class: "brand-sub", text: placeSubLabel(p) }),
-          ])
-        );
+        list.appendChild(buildCityAutoOptionBtn(p, idx === activeIdx, addPlace));
       });
       list.hidden = false;
     }
@@ -2489,6 +2494,35 @@
 
   // opts.key    answers key to edit ("countries" = study countries, "home_country" = residence)
   // opts.single store one code as a string instead of a list
+  function buildCountryTagChip(label, onRemove) {
+    return el("span", { class: "ob-tag" }, [
+      icon("globe", 13),
+      el("span", { text: label }),
+      el("button", {
+        type: "button",
+        class: "ob-tag-remove",
+        "aria-label": `Remove ${label}`,
+        text: "×",
+        onClick: onRemove,
+      }),
+    ]);
+  }
+
+  function buildCountryAutoOptionBtn(c, lang, isActive, onPick) {
+    return el("button", {
+      type: "button",
+      class: `ob-auto-item ${isActive ? "active" : ""}`,
+      role: "option",
+      onMouseDown: (e) => {
+        e.preventDefault();
+        onPick(c.code);
+      },
+    }, [
+      el("span", { text: countryName(c, lang) }),
+      el("span", { class: "brand-sub tabular", text: c.code }),
+    ]);
+  }
+
   function buildCountryAutocomplete(ob, refreshProgressBar, opts = {}) {
     const key = opts.key || "countries";
     const single = Boolean(opts.single);
@@ -2518,29 +2552,18 @@
       getCodes().forEach((code) => {
         const entry = EU_COUNTRIES.find((c) => c.code === code);
         const label = entry ? `${countryName(entry, lang)} (${entry.code})` : code;
-        tagsRow.appendChild(
-          el("span", { class: "ob-tag" }, [
-            icon("globe", 13),
-            el("span", { text: label }),
-            el("button", {
-              type: "button",
-              class: "ob-tag-remove",
-              "aria-label": `Remove ${label}`,
-              text: "×",
-              onClick: () => {
-                setCodes(getCodes().filter((c) => c !== code));
-                if (key === "home_country") {
-                  ob.answers.home_city = "";
-                  ob.answers.home_lat = null;
-                  ob.answers.home_lon = null;
-                }
-                renderTags();
-                renderList();
-                refreshProgressBar();
-              },
-            }),
-          ])
-        );
+        const onRemove = () => {
+          setCodes(getCodes().filter((c) => c !== code));
+          if (key === "home_country") {
+            ob.answers.home_city = "";
+            ob.answers.home_lat = null;
+            ob.answers.home_lon = null;
+          }
+          renderTags();
+          renderList();
+          refreshProgressBar();
+        };
+        tagsRow.appendChild(buildCountryTagChip(label, onRemove));
       });
     }
 
@@ -2582,19 +2605,7 @@
       }
       if (activeIdx >= matches.length) activeIdx = matches.length - 1;
       matches.slice(0, 8).forEach((c, idx) => {
-        const btn = el("button", {
-          type: "button",
-          class: `ob-auto-item ${idx === activeIdx ? "active" : ""}`,
-          role: "option",
-          onMouseDown: (e) => {
-            e.preventDefault();
-            addCountry(c.code);
-          },
-        }, [
-          el("span", { text: countryName(c, lang) }),
-          el("span", { class: "brand-sub tabular", text: c.code }),
-        ]);
-        list.appendChild(btn);
+        list.appendChild(buildCountryAutoOptionBtn(c, lang, idx === activeIdx, addCountry));
       });
       list.hidden = false;
     }

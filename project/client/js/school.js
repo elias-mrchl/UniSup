@@ -732,6 +732,31 @@
     return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
   }
 
+  function buildAdminSchoolOptionBtn(u, picked, uniInput, uniList) {
+    return el("button", {
+      type: "button",
+      class: "ob-auto-item",
+      role: "option",
+      onMouseDown: (e) => {
+        e.preventDefault();
+        picked.university = u;
+        uniInput.value = u.name;
+        uniList.hidden = true;
+      },
+    }, [el("span", { text: u.name }), el("span", { class: "brand-sub", text: place(u.city, u.country_code) })]);
+  }
+
+  async function refreshAdminSchoolSuggestions(text, picked, uniInput, uniList) {
+    try {
+      const res = await api.request(`/api/universities${query({ q: text, limit: 8 })}`);
+      uniList.innerHTML = "";
+      res.universities.forEach((u) => uniList.appendChild(buildAdminSchoolOptionBtn(u, picked, uniInput, uniList)));
+      uniList.hidden = res.universities.length === 0;
+    } catch (_) {
+      uniList.hidden = true;
+    }
+  }
+
   function renderAdminSchools(body) {
     const picked = { university: null };
     const feedback = el("div", { "aria-live": "polite" });
@@ -769,29 +794,8 @@
         uniList.hidden = true;
         return;
       }
-      uniTimer = setTimeout(async () => {
-        try {
-          const res = await api.request(`/api/universities${query({ q: text, limit: 8 })}`);
-          uniList.innerHTML = "";
-          res.universities.forEach((u) => {
-            uniList.appendChild(
-              el("button", {
-                type: "button",
-                class: "ob-auto-item",
-                role: "option",
-                onMouseDown: (e) => {
-                  e.preventDefault();
-                  picked.university = u;
-                  uniInput.value = u.name;
-                  uniList.hidden = true;
-                },
-              }, [el("span", { text: u.name }), el("span", { class: "brand-sub", text: place(u.city, u.country_code) })])
-            );
-          });
-          uniList.hidden = res.universities.length === 0;
-        } catch (_) {
-          uniList.hidden = true;
-        }
+      uniTimer = setTimeout(() => {
+        refreshAdminSchoolSuggestions(text, picked, uniInput, uniList).catch(logAsyncError);
       }, 200);
     });
     uniInput.addEventListener("blur", () => setTimeout(() => { uniList.hidden = true; }, 120));
