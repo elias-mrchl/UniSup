@@ -237,7 +237,6 @@
   }
 
   function wishlistButton(u, { compact = false, onToggle = null, onError = null } = {}) {
-    const fr = api.getLang() === "fr";
     const saved = state.wishlistIds.has(Number(u.id));
     const label = wishlistActionLabel(u.name || "", saved);
     const btn = el("button", {
