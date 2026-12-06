@@ -5075,7 +5075,11 @@
     const picked = q.multi ? multiPicked : singlePicked;
     if (picked.length === 0) return trLang("Any", "Peu importe");
     const first = (q.options.find((o) => o.value === picked[0]) || {}).label || picked[0];
-    const short = String(first).replace(/\s*\(.*\)\s*$/, "");
+    const rawLabel = String(first);
+    const parenIdx = rawLabel.indexOf("(");
+    const short = parenIdx >= 0 && rawLabel.trimEnd().endsWith(")")
+      ? rawLabel.slice(0, parenIdx).trimEnd()
+      : rawLabel;
     return picked.length > 1 ? `${short} +${picked.length - 1}` : short;
   }
 

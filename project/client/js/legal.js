@@ -238,29 +238,53 @@
 
   const isFr = () => api.getLang() === "fr";
 
+  function matchMarkdownLink(text, start) {
+    const closeBracket = text.indexOf("]", start + 1);
+    if (closeBracket <= start + 1 || text[closeBracket + 1] !== "(") return null;
+    const closeParen = text.indexOf(")", closeBracket + 2);
+    if (closeParen <= closeBracket + 2) return null;
+    return {
+      end: closeParen + 1,
+      label: text.slice(start + 1, closeBracket),
+      url: text.slice(closeBracket + 2, closeParen),
+    };
+  }
+
+  function buildRichLink(label, url) {
+    if (url.startsWith("/")) {
+      return el("a", {
+        href: url,
+        text: label,
+        onClick: (e) => { e.preventDefault(); navigate(url); },
+      });
+    }
+    return el("a", { href: url, target: "_blank", rel: "noopener noreferrer", text: label });
+  }
+
   // Turn the inline markers of one block of text into text, links and the contact address.
   function richText(text) {
     const out = [];
-    const re = /\[([^\]]+)\]\(([^)]+)\)|\{email\}/g;
-    let last = 0;
-    let m;
-    while ((m = re.exec(text))) {
-      if (m.index > last) out.push(text.slice(last, m.index));
-      if (m[0] === "{email}") {
+    let pos = 0;
+    let plainStart = 0;
+    while (pos < text.length) {
+      if (text.startsWith("{email}", pos)) {
+        if (pos > plainStart) out.push(text.slice(plainStart, pos));
         out.push(el("a", { href: `mailto:${CONTACT}`, text: CONTACT }));
-      } else if (m[2].startsWith("/")) {
-        const route = m[2];
-        out.push(el("a", {
-          href: route,
-          text: m[1],
-          onClick: (e) => { e.preventDefault(); navigate(route); },
-        }));
-      } else {
-        out.push(el("a", { href: m[2], target: "_blank", rel: "noopener noreferrer", text: m[1] }));
+        pos += 7;
+        plainStart = pos;
+        continue;
       }
-      last = re.lastIndex;
+      const link = text[pos] === "[" ? matchMarkdownLink(text, pos) : null;
+      if (link) {
+        if (pos > plainStart) out.push(text.slice(plainStart, pos));
+        out.push(buildRichLink(link.label, link.url));
+        pos = link.end;
+        plainStart = pos;
+        continue;
+      }
+      pos += 1;
     }
-    if (last < text.length) out.push(text.slice(last));
+    if (plainStart < text.length) out.push(text.slice(plainStart));
     return out;
   }
 
