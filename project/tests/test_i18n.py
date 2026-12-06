@@ -23,7 +23,7 @@ def load_frontend_i18n() -> tuple[list[dict], dict[str, dict[str, str]]]:
     if node:
         script = (
             "const fs=require('fs'),w={};"
-            "new Function('window',fs.readFileSync(process.argv[1],'utf8'))(w);"
+            "new Function('window','globalThis',fs.readFileSync(process.argv[1],'utf8'))(w,w);"
             "process.stdout.write(JSON.stringify({langs:w.UNISUP_EU_LANGS,dict:w.UNISUP_I18N}));"
         )
         res = subprocess.run([node, "-e", script, str(I18N_JS)], capture_output=True, text=True, check=True)
