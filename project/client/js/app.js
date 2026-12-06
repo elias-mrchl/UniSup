@@ -2038,11 +2038,11 @@
       if (existingIdx !== undefined) {
         const cur = prefs[existingIdx];
         const nextWeight = Math.max(cur.weight || 0, extra.weight || 0);
-        Object.assign(cur, extra, { criterion_id: def.id, weight: nextWeight });
+        prefs[existingIdx] = { ...cur, ...extra, criterion_id: def.id, weight: nextWeight };
         return;
       }
       prefIndexById[def.id] = prefs.length;
-      prefs.push(Object.assign({ criterion_id: def.id }, extra));
+      prefs.push({ criterion_id: def.id, ...extra });
     };
     return { prefs, addPref };
   }
@@ -2903,9 +2903,9 @@
     if ((searchRes.results || []).length === 0) {
       relaxed = true;
       const softFound = await runFirstNonEmptyQuery(runQuery, [
-        { body: Object.assign({}, baseSearch, { max_budget_eur: null }) },
-        { body: Object.assign({}, baseSearch, { max_budget_eur: null, category_ids: [], is_public: null }) },
-        { body: Object.assign({}, baseSearch, { max_budget_eur: null, category_ids: [], is_public: null, diplomas: [], fields: [] }) },
+        { body: { ...baseSearch, max_budget_eur: null } },
+        { body: { ...baseSearch, max_budget_eur: null, category_ids: [], is_public: null } },
+        { body: { ...baseSearch, max_budget_eur: null, category_ids: [], is_public: null, diplomas: [], fields: [] } },
       ]);
       if (softFound) searchRes = softFound.res;
     }
@@ -3018,7 +3018,7 @@
           text: fr ? "Élargir à 150 km" : "Expand radius to 150 km",
           onClick: async () => {
             try {
-              const expanded = Object.assign({}, lastBody, { max_distance_km: 150 });
+              const expanded = { ...lastBody, max_distance_km: 150 };
               const out = await runOnboardingSearch(expanded);
               ob.lastSearchBody = expanded;
               ob.suggestions = out.results;
@@ -3044,10 +3044,11 @@
               const home = (lastBody.home_country || state.user?.home_country || "").toUpperCase();
               const homeList = home ? [home] : [];
               const hasCountries = Boolean(lastBody.country_codes && lastBody.country_codes.length);
-              const expanded = Object.assign({}, lastBody, {
+              const expanded = {
+                ...lastBody,
                 max_distance_km: null,
                 country_codes: hasCountries ? lastBody.country_codes : homeList,
-              });
+              };
               const out = await runOnboardingSearch(expanded);
               ob.lastSearchBody = expanded;
               ob.suggestions = out.results;
@@ -5056,8 +5057,8 @@
 
   function mergeExplorePrefs(basePrefs, extraPrefs) {
     const merged = new Map();
-    (basePrefs || []).forEach((p) => merged.set(p.criterion_id, Object.assign({}, p)));
-    (extraPrefs || []).forEach((p) => merged.set(p.criterion_id, Object.assign({}, p)));
+    (basePrefs || []).forEach((p) => merged.set(p.criterion_id, { ...p }));
+    (extraPrefs || []).forEach((p) => merged.set(p.criterion_id, { ...p }));
     return Array.from(merged.values());
   }
 
@@ -5601,7 +5602,7 @@
   }
 
   async function saveExploreAnswers(ctx, btn) {
-    const answers = Object.assign({}, state.onboarding.answers, ctx.expAnswers);
+    const answers = { ...state.onboarding.answers, ...ctx.expAnswers };
     answers.countries = ctx.countryInp.value ? [ctx.countryInp.value] : (ctx.expAnswers.countries || []);
     // The grade and budget boxes are numbers; onboarding stores them as ranges.
     if (ctx.gradeInp.value !== "") answers.grade_range = gradeNumberToRange(ctx.gradeInp.value);

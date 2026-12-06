@@ -45,14 +45,14 @@ window.UniSupApi = (function () {
   }
 
   async function request(path, options = {}) {
-    const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
+    const headers = { "Content-Type": "application/json", ...options.headers };
     const token = getToken();
     if (token) {
       headers.Authorization = "Bearer " + token;
     }
     const sep = path.includes("?") ? "&" : "?";
     const url = path + sep + "lang=" + encodeURIComponent(getLang());
-    const resp = await fetch(url, Object.assign({}, options, { headers }));
+    const resp = await fetch(url, { ...options, headers });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
       const err = new Error(data.error || ("HTTP " + resp.status));
