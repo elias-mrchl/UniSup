@@ -633,7 +633,9 @@
 
     Object.defineProperty(trigger, "value", {
       get: () => selectedCode,
-      set: (next) => setValue(next, false),
+      set: (next) => {
+        setValue(next, false);
+      },
       configurable: true,
     });
 
