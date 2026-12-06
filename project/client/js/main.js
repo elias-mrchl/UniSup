@@ -59,7 +59,7 @@ function onRender(view, ctx) {
   document.title = title ? `${title} | UniSup` : "UniSup";
 }
 
-async function init() {
+try {
   translateStatic();
   updateLangButtons();
 
@@ -79,8 +79,6 @@ async function init() {
   await Promise.all([loadReferenceData(), loadSession()]);
   updateAccountLink();
   startRouter(document.getElementById("main"), { onRender });
-}
-
-init().catch((err) => {
+} catch (err) {
   console.error(err);
-});
+}
