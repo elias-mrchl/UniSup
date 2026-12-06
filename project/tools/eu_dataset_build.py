@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import gzip
 import json
+import math
 import re
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
@@ -623,7 +624,7 @@ def apply_eter(
         return best
 
     def ror_plausible(e: dict[str, Any], r: dict[str, Any]) -> bool:
-        if similarity(e, r) == 1.0 or overlap(e, names_of(r), r.get("city") or "") > 0:
+        if math.isclose(similarity(e, r), 1.0) or overlap(e, names_of(r), r.get("city") or "") > 0:
             return True
         # Nothing distinctive on one side ("The University of Leeds"): no contradiction.
         mine = _distinctive(_sig(e["name"]), e["city"]) or _distinctive(_sig(e["name_en"]), e["city"])
