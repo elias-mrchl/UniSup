@@ -33,12 +33,12 @@
   let wantResults = false;
 
   function flagResultsScroll(event) {
-    const trigger = event.target.closest && event.target.closest(".workspace-grid form, .segmented-btn");
+    const trigger = event.target.closest?.(".workspace-grid form, .segmented-btn");
     if (trigger && isPhone()) wantResults = true;
   }
   document.addEventListener("submit", flagResultsScroll, true);
   document.addEventListener("click", function (event) {
-    if (event.target.closest && event.target.closest(".segmented-btn")) flagResultsScroll(event);
+    if (event.target.closest?.(".segmented-btn")) flagResultsScroll(event);
   }, true);
 
   function revealResults() {

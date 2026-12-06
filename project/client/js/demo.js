@@ -119,7 +119,7 @@
 
     let creds = null;
     try { creds = JSON.parse(sessionStorage.getItem(CREDS_KEY) || "null"); } catch (_) { creds = null; }
-    if (creds && creds.email && creds.password) {
+    if (creds?.email && creds.password) {
       try {
         if (await signIn(creds)) return;
       } catch (_) { /* account gone (fresh database): make a new one */ }

@@ -294,7 +294,7 @@
     document.title = `UniSup · ${page.title}`;
     const body = page.body.map((block) => {
       if (Array.isArray(block)) return el("ul", {}, block.map((item) => el("li", {}, richText(item))));
-      if (block && block.h) return el("h2", { text: block.h });
+      if (block?.h) return el("h2", { text: block.h });
       return el("p", {}, richText(block));
     });
     root.appendChild(el("article", { class: "page-section container legal-page" }, [

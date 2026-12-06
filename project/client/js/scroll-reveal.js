@@ -8,7 +8,7 @@
 
   function prefersReducedMotion() {
     if (document.documentElement.dataset.motion === "off") return true;
-    return Boolean(globalThis.matchMedia && globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    return Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
   }
 
   function destroy() {

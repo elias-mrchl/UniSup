@@ -218,7 +218,7 @@
   }
 
   async function toggleWishlist(uni, { onToggle, onError } = {}) {
-    const uid = Number(uni && uni.id);
+    const uid = Number(uni?.id);
     if (!uid) return;
     const mySeq = (wishlistPendingSeq.get(uid) || 0) + 1;
     wishlistPendingSeq.set(uid, mySeq);
@@ -317,7 +317,7 @@
     const answers = defaultOnboardingAnswers();
     const savedKeys = {};
     const u = state.user;
-    copySavedAnswersFromUser(answers, savedKeys, u && u.onboarding_answers);
+    copySavedAnswersFromUser(answers, savedKeys, u?.onboarding_answers);
     // "meals" and "transit" used to live in housing_prefs; transport now has its own question.
     if (answers.housing_prefs.includes("transit") && answers.transport_modes.length === 0) {
       answers.transport_modes = ["public_transit"];
@@ -745,7 +745,7 @@
       node.textContent = t(node.dataset.i18n);
     });
 
-    const isAdmin = Boolean(state.user && state.user.role === "admin");
+    const isAdmin = Boolean(state.user?.role === "admin");
     syncDrawerUserSection(signedIn, isAdmin);
 
     if (globalThis.UniSupSchool) globalThis.UniSupSchool.syncNav();
@@ -818,7 +818,7 @@
 
   function navigate(path) {
     // Inside /dev/demo, links to pages the demo covers move between its steps instead
-    if (state.demo && globalThis.UniSupDemo && globalThis.UniSupDemo.handleNavigate(path)) return;
+    if (state.demo && globalThis.UniSupDemo?.handleNavigate(path)) return;
     if (globalThis.location.pathname !== path) {
       globalThis.history.pushState({}, "", path);
     }
@@ -1115,8 +1115,8 @@
           });
           api.setToken(res.token);
           await refreshSession();
-          const hasPrefs = state.preferences && state.preferences.preferences.length > 0;
-          navigate((globalThis.UniSupSchool && globalThis.UniSupSchool.redirectAfterLogin()) || (hasPrefs ? "/account" : "/onboarding"));
+          const hasPrefs = state.preferences?.preferences.length > 0;
+          navigate(globalThis.UniSupSchool?.redirectAfterLogin() || (hasPrefs ? "/account" : "/onboarding"));
         } catch (err) {
           feedback.appendChild(el("div", { class: "alert alert-error", text: err.message }));
         }
@@ -1202,7 +1202,7 @@
   }
 
   function hasSavedOnboardingAnswers(user) {
-    const saved = user && user.onboarding_answers;
+    const saved = user?.onboarding_answers;
     if (!saved || typeof saved !== "object") return false;
     return Object.values(saved).some((v) => (Array.isArray(v) ? v.length > 0 : v !== null && v !== undefined && String(v).trim() !== ""));
   }
@@ -2266,7 +2266,7 @@
       timer = setTimeout(async () => {
         const found = await fetchPlaces(query, getCountry());
         if (mySeq !== seq) return; // a newer keystroke superseded this answer
-        render(found.filter((p) => !(isExcluded && isExcluded(p))));
+        render(found.filter((p) => !isExcluded?.(p)));
       }, 180);
     };
   }
@@ -2853,7 +2853,7 @@
     let names = null;
     try { names = new Intl.DisplayNames([api.getLang()], { type: "region" }); } catch (_) { /* old browser */ }
     return String(codes || "").split(",").filter(Boolean)
-      .map((c) => (names && names.of(c.toUpperCase())) || c)
+      .map((c) => names?.of(c.toUpperCase()) || c)
       .join(", ");
   }
 
@@ -2927,7 +2927,7 @@
       total: searchRes.total_matched ?? (searchRes.results || []).length,
       relaxed,
       distanceNote,
-      notes: (searchRes.meta && searchRes.meta.notes) || [],
+      notes: searchRes.meta?.notes || [],
     };
   }
 
@@ -3010,7 +3010,7 @@
         },
       }),
     ];
-    if (lastBody && lastBody.max_distance_km && lastBody.max_distance_km < 150) {
+    if (lastBody?.max_distance_km && lastBody.max_distance_km < 150) {
       emptyActions.push(
         el("button", {
           type: "button",
@@ -3032,7 +3032,7 @@
         })
       );
     }
-    if (lastBody && lastBody.max_distance_km) {
+    if (lastBody?.max_distance_km) {
       emptyActions.push(
         el("button", {
           type: "button",
@@ -3043,7 +3043,7 @@
               // "Anywhere in the country" must stay in the country, not open up all of Europe
               const home = (lastBody.home_country || state.user?.home_country || "").toUpperCase();
               const homeList = home ? [home] : [];
-              const hasCountries = Boolean(lastBody.country_codes && lastBody.country_codes.length);
+              const hasCountries = Boolean(lastBody.country_codes?.length);
               const expanded = {
                 ...lastBody,
                 max_distance_km: null,
@@ -4474,7 +4474,7 @@
   }
 
   function appendLookupNotices(resultsSlot, f, res, widened) {
-    const notes = (res.meta && res.meta.notes) || [];
+    const notes = res.meta?.notes || [];
     if (f.city && notes.some((n) => n.code === "target_unresolved")) {
       resultsSlot.appendChild(el("p", {
         class: "lookup-widened",
@@ -4985,7 +4985,7 @@
         el("option", { value: "", text: trLang("Any", "Peu importe") }),
         ...(c.enum_options || []).map((o) => el("option", { value: o, text: o })),
       ]);
-      if (saved && saved.target_text) select.value = saved.target_text;
+      if (saved?.target_text) select.value = saved.target_text;
       select.addEventListener("change", () => { syncImportance(select.value); scheduleSearch(0); });
       return { node: select, input: select };
     }
@@ -5568,7 +5568,7 @@
 
   function buildUnisupSearchPayload(ctx, mapped) {
     const combinedPrefs = mergeExplorePrefs(mapped.preferences, collectExplorePrefs(ctx.critContainer));
-    const mappedCountries = mapped.country_codes && mapped.country_codes.length > 0 ? mapped.country_codes : [];
+    const mappedCountries = mapped.country_codes?.length > 0 ? mapped.country_codes : [];
     const countryCodes = ctx.countryInp.value ? [ctx.countryInp.value] : mappedCountries;
     return {
       is_public: mapped.is_public,
@@ -5669,7 +5669,7 @@
     ctx.expAnswers = cloneExploreAnswers(clearAll ? null : state.onboarding.answers);
     ctx.overriddenKeys.clear();
     ctx.qInp.value = "";
-    ctx.countryInp.value = clearAll ? "" : ((ctx.expAnswers.countries && ctx.expAnswers.countries[0]) || "");
+    ctx.countryInp.value = clearAll ? "" : (ctx.expAnswers.countries?.[0] || "");
     ctx.homeCityInput.value = ctx.expAnswers.home_city || "";
     ctx.gradeInp.value = clearAll ? "" : (state.user?.grade_avg ?? "");
     ctx.budgetInp.value = clearAll ? "" : (state.user?.budget_max_eur ?? "");
@@ -5797,7 +5797,7 @@
         autocapitalize: "none",
         spellcheck: "false",
       }),
-      countryInp: countrySelect("exp-country", (expAnswers.countries && expAnswers.countries[0]) || "", t("sug_all_countries")),
+      countryInp: countrySelect("exp-country", expAnswers.countries?.[0] || "", t("sug_all_countries")),
       gradeInp: el("input", { id: "exp-grade", type: "number", step: "0.1", min: "0", max: "20", value: state.user?.grade_avg ?? "", placeholder: "14.5" }),
       budgetInp: el("input", { id: "exp-budget", type: "number", min: "0", value: state.user?.budget_max_eur ?? "", placeholder: "5000" }),
       homeCityInput: null,
@@ -5960,7 +5960,7 @@
           out.appendChild(tutorResultPanel(res, 20));
           if (globalThis.UniSupSponsor) {
             // the student's last matches search if there is one, otherwise their home country
-            const home = state.user && state.user.home_country;
+            const home = state.user?.home_country;
             const search = state.onboarding.lastSearchBody || (home ? { country_codes: [home] } : {});
             out.appendChild(globalThis.UniSupSponsor.slot("tutor", search));
           }
@@ -6017,7 +6017,7 @@
     }
     else if (path === "/wishlist") renderWishlist(root);
     else if (path === "/tutor") renderTutor(root);
-    else if (globalThis.UniSupRoutes && globalThis.UniSupRoutes[path]) globalThis.UniSupRoutes[path](root);
+    else if (globalThis.UniSupRoutes?.[path]) globalThis.UniSupRoutes[path](root);
     else renderLanding(root);
 
     if (globalThis.UniSupMotion) globalThis.UniSupMotion.observe(root);
@@ -6042,7 +6042,7 @@
 
   function handleGlobalPointerDown(e) {
     if (!activeLangDropdown || activeLangDropdown.contains(e.target)) return;
-    const lbl = e.target.closest && e.target.closest("label[for]");
+    const lbl = e.target.closest?.("label[for]");
     if (lbl && lbl.getAttribute("for") === activeLangDropdown.trigger.id) return;
     closeOpenLangDropdown();
   }
@@ -6084,7 +6084,7 @@
       closeActiveOverlays();
       return;
     }
-    const onQuestions = globalThis.location.pathname === "/onboarding" || (state.demo && state.demo.step === "onboarding");
+    const onQuestions = globalThis.location.pathname === "/onboarding" || state.demo?.step === "onboarding";
     if (onQuestions && !state.onboarding.done) handleOnboardingKeyShortcut(e);
   }
 
@@ -6175,7 +6175,7 @@
   function revealApp() {
     const doc = document.documentElement;
     if (!doc.classList.contains("app-loading")) return;
-    const font = document.fonts && document.fonts.load ? document.fonts.load('800 16px "Archivo"').catch(() => null) : null;
+    const font = document.fonts?.load?.('800 16px "Archivo"')?.catch(() => null) ?? null;
     Promise.race([font, new Promise((resolve) => globalThis.setTimeout(resolve, 1200))])
       .then(() => {
         globalThis.requestAnimationFrame(() => doc.classList.remove("app-loading"));
@@ -6197,7 +6197,7 @@
         el("div", { class: "panel", style: "max-width:640px;" }, [
           el("div", { class: "kicker", text: "UniSup" }),
           el("h1", { style: "font-size:28px; margin:8px 0 12px;", text: "The page could not load" }),
-          el("p", { text: String((err && err.message) || err) }),
+          el("p", { text: String(err?.message || err) }),
           el("p", { class: "brand-sub", style: "margin:10px 0 16px;", text: "Check that the server is running (python3 -m project.server) and reload." }),
           el("button", { type: "button", class: "btn btn-primary", text: "Reload", onClick: () => globalThis.location.reload() }),
         ]),

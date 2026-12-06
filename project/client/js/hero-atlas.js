@@ -263,7 +263,7 @@
     wrap.append(svg);
     heroEl.insertBefore(wrap, heroEl.firstChild);
     const vignette = heroEl.querySelector(".hero-vignette");
-    if (vignette && vignette.nextSibling) {
+    if (vignette?.nextSibling) {
       heroEl.insertBefore(hud, vignette.nextSibling);
     } else {
       heroEl.appendChild(hud);
@@ -272,7 +272,7 @@
     const featured = HUBS.filter((h) => h.featured).map((h) => hubById[h.id]);
     let focusIdx = 0;
     let timerId = null;
-    const reduceMotion = globalThis.matchMedia && globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduceMotion = Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
 
     function positionCallout(hub) {
       const w = heroEl.clientWidth || 1200;

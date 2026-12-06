@@ -10,8 +10,8 @@
   const POLL_MS = 8000;
   const UNREAD_POLL_MS = 30000;
 
-  const isSchool = () => Boolean(state.user && state.user.role === "school");
-  const isStudent = () => Boolean(state.user && state.user.role === "student");
+  const isSchool = () => Boolean(state.user?.role === "school");
+  const isStudent = () => Boolean(state.user?.role === "student");
 
   function logAsyncError(err) {
     console.error(err);

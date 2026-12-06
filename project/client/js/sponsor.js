@@ -151,7 +151,7 @@
           ),
         }),
       ]),
-      d && d.active ? el("span", { class: "sponsor-state is-on", text: tr("Active", "Active") }) : null,
+      d?.active ? el("span", { class: "sponsor-state is-on", text: tr("Active", "Active") }) : null,
     ].filter(Boolean));
   }
 
