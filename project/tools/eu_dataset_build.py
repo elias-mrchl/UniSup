@@ -78,7 +78,12 @@ _INSTITUTE_OK = re.compile(
     r"technolog\w*|engineering|ingenieur\w*|ingenier\w*|des sciences|sciences appliquees|telecom|mines)\b"
 )
 # A genuine university anchor rescues unit-prefixed names ("Centro Universitario ...").
-_UNIV_ANCHOR = re.compile(r"\b(\w*univer\w*|\w*uniwersytet\w*|\w*hochschul\w*|\w*hogeschool\w*|\w*hogskol\w*|\w*unibertsitate\w*|ecole|conservat\w*|akademi\w*|academy)\b")
+_UNIV_ANCHOR_STEMS = ("univer", "uniwersytet", "hochschul", "hogeschool", "hogskol", "unibertsitate")
+_UNIV_WORD_ANCHOR = re.compile(r"\b(?:ecole|academy|conservat\w*|akademi\w*)\b")
+
+
+def _has_univ_anchor(name_folded: str) -> bool:
+    return any(stem in name_folded for stem in _UNIV_ANCHOR_STEMS) or bool(_UNIV_WORD_ANCHOR.search(name_folded))
 
 _PRIVATE_NAME = re.compile(
     r"\b(private|privat\w*|catholic\w*|catholique\w*|katholisch\w*|katolick\w*|katolisk\w*|catolica|cattolica|"
@@ -92,14 +97,19 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
     ("engineering_school", re.compile(r"\b(arts et metiers|institut national des sciences appliquees|insa|ecole centrale|centrale|ecole des mines|mines|telecom|espci|chimie parist\w*|imt)\b")),
     ("open_online", re.compile(r"\b(open univer\w*|distance|fernuniv\w*|online|uned|universidade aberta|e learning)\b")),
     ("grande_ecole", re.compile(r"\b(ecole normale superieure|ecole polytechnique|ecole pratique des hautes etudes(?! commerc)|ecole des chartes|college de france|grande ecole)\b")),
-    ("law_political", re.compile(r"\b(sciences po|institut d etudes politiques|political|politi\w+ science\w*|diplomat\w*|public administration|school of law|faculty of law|jurid\w*|rechts\w*)\b")),
-    ("medical_health", re.compile(r"\b(medic\w*|medizin\w*|health|gesundheit\w*|pharma\w*|farmac\w*|nursing|dental|stomatolog\w*|sanit\w*|sante|gezondheid|karolinska|kinesi\w*|physiotherap\w*|ifsi|infirmier\w*)\b")),
-    ("agricultural_vet", re.compile(r"\b(agri\w*|agro\w*|veterin\w*|forest\w*|landwirtschaft\w*|life sciences|natural resources|tierarzt\w*|wageningen|horticult\w*|boku|institut agro)\b")),
+    ("law_political", re.compile(r"\b(?:sciences po|institut d etudes politiques|political|politi\w+ science\w*|diplomat\w*)\b")),
+    ("law_political", re.compile(r"\b(?:public administration|school of law|faculty of law|jurid\w*|rechts\w*)\b")),
+    ("medical_health", re.compile(r"\b(?:medic\w*|medizin\w*|health|gesundheit\w*|pharma\w*|farmac\w*)\b")),
+    ("medical_health", re.compile(r"\b(?:nursing|dental|stomatolog\w*|sanit\w*|sante|gezondheid)\b")),
+    ("medical_health", re.compile(r"\b(?:karolinska|kinesi\w*|physiotherap\w*|ifsi|infirmier\w*)\b")),
+    ("agricultural_vet", re.compile(r"\b(?:agri\w*|agro\w*|veterin\w*|forest\w*|landwirtschaft\w*|life sciences)\b")),
+    ("agricultural_vet", re.compile(r"\b(?:natural resources|tierarzt\w*|wageningen|horticult\w*|boku|institut agro)\b")),
     ("sports_staps", re.compile(r"\b(sport\w*|physical education|staps|idrott\w*|gymnastik)\b")),
     ("hospitality_tourism", re.compile(r"\b(hotel\w*|hospitality|touris\w*|culinary|gastronom\w*)\b")),
     ("journalism_media", re.compile(r"\b(journalis\w*|media|communication\w*|audiovis\w*)\b")),
     ("social_work", re.compile(r"\b(social work|sozialarbeit|soziale arbeit|travail social|sociaal werk|efts)\b")),
-    ("teacher_education", re.compile(r"\b(pedagog\w*|padagog\w*|teacher\w*|inspe|lehrer\w*|magisteri\w*|education\w* univer\w*|university of education|institute of education)\b")),
+    ("teacher_education", re.compile(r"\b(?:pedagog\w*|padagog\w*|teacher\w*|inspe|lehrer\w*)\b")),
+    ("teacher_education", re.compile(r"\b(?:magisteri\w*|education\w* univer\w*|university of education|institute of education)\b")),
     ("art_conservatory", re.compile(r"\b(conservatoire|conservatori\w*|conservatory|konservatori\w*|music\w*|musik\w*|muzyk\w*|muzic\w*|hudeb\w*|zene\w*|"
                                      r"kunst\w*|arts|fine arts|beaux arts|bellas artes|belle arti|design|film\w*|theatre|theater|drama|dance|danse|architect\w*|academy of art\w*)\b")),
     ("business_school", re.compile(r"\b(business|management|commerc\w*|handels\w*|economic\w*|economi\w*|finance|kaufm\w*|gestion|negocios|wirtschaft\w*|"
@@ -211,7 +221,7 @@ def is_teaching_institution(name_folded: str, classes: list[str]) -> bool:
     """True for student-facing higher-education institutions."""
     if _ALWAYS_EXCLUDE.search(name_folded):
         return False
-    has_anchor = bool(_UNIV_ANCHOR.search(name_folded))
+    has_anchor = _has_univ_anchor(name_folded)
     if _INSTITUTE_PREFIX.search(name_folded) and not _INSTITUTE_OK.search(name_folded):
         return False
     if _UNIT_PREFIX.search(name_folded) and not has_anchor:
