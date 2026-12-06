@@ -1,6 +1,6 @@
 (function () {
   const api = globalThis.UniSupApi;
-  const HOUSING_VALUES = ["with_parents", "dorms", "rental_ease"];
+  const HOUSING_VALUES = new Set(["with_parents", "dorms", "rental_ease"]);
 
   function logAsyncError(err) {
     console.error(err);
@@ -325,7 +325,7 @@
       answers.transport_modes = ["public_transit"];
       savedKeys.transport_modes = true;
     }
-    answers.housing_prefs = answers.housing_prefs.filter((v) => HOUSING_VALUES.includes(v));
+    answers.housing_prefs = answers.housing_prefs.filter((v) => HOUSING_VALUES.has(v));
     if (answers.housing_prefs.length === 0) delete savedKeys.housing_prefs;
     deriveFallbackAnswersFromUser(answers, savedKeys, u);
     return { answers, savedKeys, revisitAll };
@@ -3379,8 +3379,8 @@
     sanitizeDependentAnswers(ob.answers);
     const nextQ = getOnboardingQuestions().find((item) => item.key === q.key);
     const nextOpts = nextQ ? nextQ.options.filter((o) => !o.skipInSwipe) : [];
-    const remainingVals = activeOpts.slice(ob.optIdx + 1).map((o) => o.value);
-    const nextIdx = nextOpts.findIndex((o) => remainingVals.includes(o.value));
+    const remainingVals = new Set(activeOpts.slice(ob.optIdx + 1).map((o) => o.value));
+    const nextIdx = nextOpts.findIndex((o) => remainingVals.has(o.value));
     if (nextIdx >= 0) {
       ob.optIdx = nextIdx;
       renderRoute();
@@ -4893,7 +4893,7 @@
     class_env: ["Class size", "Taille des classes"],
     loc_vibe: ["Campus and city", "Campus et ville"],
   };
-  const EXPLORE_MAIN_GROUPS = ["distance_pref", "fields", "study_duration", "diplomas", "sector"];
+  const EXPLORE_MAIN_GROUPS = new Set(["distance_pref", "fields", "study_duration", "diplomas", "sector"]);
   const EXPLORE_SKIP_GROUPS = new Set(["grade_range", "tuition_range"]);
   const EXPLORE_PARCOURSUP_GROUPS = new Set(["diplomas", "sector"]);
 
@@ -5162,7 +5162,7 @@
     const moreHost = el("div", { class: "exp-filter-list" });
     ctx.filterGroupsHost.appendChild(mainHost);
 
-    const moreQs = usable.filter((q) => !EXPLORE_MAIN_GROUPS.includes(q.key));
+    const moreQs = usable.filter((q) => !EXPLORE_MAIN_GROUPS.has(q.key));
     if (moreQs.length) {
       const changedInMore = moreQs.filter((q) => {
         const v = ctx.expAnswers[q.key];
@@ -5181,7 +5181,7 @@
     }
 
     usable.forEach((q) => {
-      const targetHost = EXPLORE_MAIN_GROUPS.includes(q.key) ? mainHost : moreHost;
+      const targetHost = EXPLORE_MAIN_GROUPS.has(q.key) ? mainHost : moreHost;
       targetHost.appendChild(buildExploreFilterGroupDetails(ctx, q));
     });
   }
