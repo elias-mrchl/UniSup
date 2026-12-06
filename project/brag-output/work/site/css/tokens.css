@@ -1,0 +1,67 @@
+/* Design tokens: blue and white, with green reserved for positive signals. */
+:root {
+  /* Colour */
+  --white: #ffffff;
+  --paper: #f3f6fb;
+  --ink: #0b1c3f;
+  --ink-2: #3f4f72;
+  --ink-3: #5f6d8c;
+  --line: #d8e0ec;
+  --line-strong: #b4c2d8;
+
+  --blue: #1747c9;
+  --blue-hover: #1239a6;
+  --blue-tint: #e9effc;
+  --blue-soft: #c9d7f7;
+
+  --green: #0f9d63;
+  --green-text: #0a7a4b;
+  --green-tint: #e2f5ec;
+
+  --warn-text: #8a4b00;
+  --warn-tint: #fff3df;
+  --error-text: #a3212f;
+  --error-tint: #fdecee;
+
+  /* Departure board */
+  --board-bg: #0b1c3f;
+  --board-row: #102857;
+  --board-line: #1d3a72;
+  --board-text: #f4f7ff;
+  --board-dim: #9fb2d9;
+  --board-green: #45dc98;
+  --board-amber: #ffd166;
+
+  /* Type */
+  --font-sans: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sign: "Barlow Semi Condensed", "Arial Narrow", "Roboto Condensed", system-ui, sans-serif;
+
+  --fs-xs: 0.8125rem;   /* 13 */
+  --fs-sm: 0.9375rem;   /* 15 */
+  --fs-md: 1rem;        /* 16 */
+  --fs-lg: 1.25rem;     /* 20 */
+  --fs-xl: 1.5625rem;   /* 25 */
+  --fs-2xl: 1.953rem;   /* 31 */
+  --fs-hero: clamp(2.25rem, 1.4rem + 3.4vw, 3.75rem);
+
+  /* Space (4px base) */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.5rem;
+  --s-6: 2rem;
+  --s-7: 3rem;
+  --s-8: 4rem;
+  --s-9: 6rem;
+
+  /* Shape */
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --shadow-board: 0 24px 48px -24px rgba(11, 28, 63, 0.55);
+  --focus: 0 0 0 3px var(--white), 0 0 0 5px var(--blue);
+
+  --wrap: 1180px;
+  --header-h: 64px;
+}

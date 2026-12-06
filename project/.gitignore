@@ -1,0 +1,13 @@
+# Runtime & compiled artifacts inside project/
+build/
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+*.o
+*.so
+*.a
+__pycache__/
+*.pyc
+c_engine/test_search
+

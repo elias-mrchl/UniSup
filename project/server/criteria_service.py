@@ -1,0 +1,307 @@
+"""Dynamic criteria definitions and user preference management."""
+
+import json
+import math
+import sqlite3
+from typing import Any, Mapping, Optional
+
+from .countries import normalize_country
+from .i18n import msg, pick_localized
+
+
+def _parse_finite_float(val: Any) -> Optional[float]:
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        num = float(val)
+    except (ValueError, TypeError):
+        return None
+    return num if math.isfinite(num) else None
+
+
+def list_criteria_grouped(conn: sqlite3.Connection, lang: str) -> list[dict[str, Any]]:
+    """Return active criteria groups (A-H) and their dynamic criteria definitions."""
+    groups = conn.execute(
+        "SELECT * FROM criteria_groups ORDER BY sort_order ASC, id ASC"
+    ).fetchall()
+    criteria = conn.execute(
+        """
+        SELECT * FROM criteria_definitions
+        WHERE is_active = 1
+        ORDER BY group_id ASC, id ASC
+        """
+    ).fetchall()
+
+    by_group: dict[int, list[dict[str, Any]]] = {}
+    for row in criteria:
+        by_group.setdefault(int(row["group_id"]), []).append(
+            {
+                "id": row["id"],
+                "code": row["code"],
+                "name": pick_localized(row, "name", lang),
+                "name_en": row["name_en"],
+                "name_fr": row["name_fr"],
+                "description": pick_localized(row, "description", lang),
+                "value_type": row["value_type"],
+                "unit": row["unit"],
+                "min_val": row["min_val"],
+                "max_val": row["max_val"],
+                "enum_options": json.loads(row["enum_options_json"] or "[]"),
+                "default_weight": row["default_weight"],
+                "higher_is_better": row["higher_is_better"],
+            }
+        )
+
+    return [
+        {
+            "id": g["id"],
+            "code": g["code"],
+            "name": pick_localized(g, "name", lang),
+            "name_en": g["name_en"],
+            "name_fr": g["name_fr"],
+            "sort_order": g["sort_order"],
+            "criteria": by_group.get(int(g["id"]), []),
+        }
+        for g in groups
+    ]
+
+
+def create_criterion(
+    conn: sqlite3.Connection,
+    payload: Mapping[str, Any],
+    lang: str,
+) -> tuple[int, dict[str, Any]]:
+    """Add a new dynamic criterion definition at runtime without schema changes."""
+    group_code = str(payload.get("group_code", "")).strip().upper()
+    code = str(payload.get("code", "")).strip().lower()
+    name_en = str(payload.get("name_en", "")).strip()
+    name_fr = str(payload.get("name_fr", name_en)).strip()
+    value_type = str(payload.get("value_type", "numeric")).strip().lower()
+
+    if not group_code or not code or not name_en:
+        return 400, {"error": msg("invalid_criterion", lang)}
+    if value_type not in ("numeric", "boolean", "enum", "text"):
+        return 400, {"error": msg("invalid_criterion", lang)}
+
+    group_row = conn.execute(
+        "SELECT id FROM criteria_groups WHERE code = ?", (group_code,)
+    ).fetchone()
+    if not group_row:
+        return 404, {"error": msg("group_not_found", lang)}
+
+    existing = conn.execute(
+        "SELECT id FROM criteria_definitions WHERE code = ?", (code,)
+    ).fetchone()
+    if existing:
+        return 409, {"error": msg("criterion_exists", lang)}
+
+    enum_opts = payload.get("enum_options") or []
+    cur = conn.execute(
+        """
+        INSERT INTO criteria_definitions
+            (group_id, code, name_en, name_fr, description_en, description_fr,
+             value_type, unit, min_val, max_val, enum_options_json,
+             default_weight, higher_is_better)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            group_row["id"],
+            code,
+            name_en,
+            name_fr,
+            str(payload.get("description_en", "")),
+            str(payload.get("description_fr", "")),
+            value_type,
+            str(payload.get("unit", "")),
+            payload.get("min_val"),
+            payload.get("max_val"),
+            json.dumps(enum_opts),
+            float(payload.get("default_weight", 1.0)),
+            int(payload.get("higher_is_better", 0)),
+        ),
+    )
+    conn.commit()
+    created = conn.execute(
+        "SELECT * FROM criteria_definitions WHERE id = ?", (cur.lastrowid,)
+    ).fetchone()
+    return 201, {
+        "criterion": {
+            "id": created["id"],
+            "group_code": group_code,
+            "code": created["code"],
+            "name": pick_localized(created, "name", lang),
+            "value_type": created["value_type"],
+            "unit": created["unit"],
+            "min_val": created["min_val"],
+            "max_val": created["max_val"],
+            "enum_options": json.loads(created["enum_options_json"]),
+            "default_weight": created["default_weight"],
+            "higher_is_better": created["higher_is_better"],
+        }
+    }
+
+
+def get_user_preferences(conn: sqlite3.Connection, user_id: int) -> dict[str, Any]:
+    """Fetch user's profile search settings and saved dynamic criterion preferences."""
+    user = conn.execute(
+        "SELECT grade_avg, budget_max_eur, home_country, home_city, onboarding_answers_json FROM users WHERE id = ?",
+        (user_id,),
+    ).fetchone()
+    try:
+        ob_answers = json.loads((user["onboarding_answers_json"] if user else "") or "{}")
+        if not isinstance(ob_answers, dict):
+            ob_answers = {}
+    except ValueError:
+        ob_answers = {}
+    rows = conn.execute(
+        """
+        SELECT p.*, d.code, d.value_type
+        FROM user_preferences p
+        JOIN criteria_definitions d ON d.id = p.criterion_id
+        WHERE p.user_id = ?
+        ORDER BY p.criterion_id ASC
+        """,
+        (user_id,),
+    ).fetchall()
+    return {
+        "grade_avg": user["grade_avg"] if user else None,
+        "budget_max_eur": user["budget_max_eur"] if user else None,
+        "home_country": user["home_country"] if user else "",
+        "home_city": user["home_city"] if user else "",
+        "onboarding_answers": ob_answers,
+        "preferences": [
+            {
+                "criterion_id": r["criterion_id"],
+                "code": r["code"],
+                "value_type": r["value_type"],
+                "target_num": r["target_num"],
+                "target_bool": None if r["target_bool"] is None else bool(r["target_bool"]),
+                "target_text": r["target_text"],
+                "weight": r["weight"],
+                "min_bound": r["min_bound"],
+                "max_bound": r["max_bound"],
+            }
+            for r in rows
+        ],
+    }
+
+
+def save_user_preferences(
+    conn: sqlite3.Connection,
+    user_id: int,
+    payload: Mapping[str, Any],
+    lang: str,
+) -> tuple[int, dict[str, Any]]:
+    """Save user profile thresholds and dynamic criteria weights/targets."""
+    if (
+        "grade_avg" in payload
+        or "budget_max_eur" in payload
+        or "home_city" in payload
+        or "home_country" in payload
+        or "onboarding_answers" in payload
+    ):
+        grade_val = payload.get("grade_avg")
+        budget_val = payload.get("budget_max_eur")
+        parsed_grade = None
+        parsed_budget = None
+        if grade_val is not None:
+            parsed_grade = _parse_finite_float(grade_val)
+            if parsed_grade is None:
+                return 400, {"error": msg("bad_request", lang)}
+        if budget_val is not None:
+            parsed_budget = _parse_finite_float(budget_val)
+            if parsed_budget is None:
+                return 400, {"error": msg("bad_request", lang)}
+
+        home_city = payload.get("home_city")
+        home_country = payload.get("home_country")
+        ob_raw = payload.get("onboarding_answers")
+        ob_json = json.dumps(ob_raw) if isinstance(ob_raw, dict) else None
+        conn.execute(
+            """
+            UPDATE users
+            SET grade_avg = COALESCE(?, grade_avg),
+                budget_max_eur = COALESCE(?, budget_max_eur),
+                home_city = COALESCE(?, home_city),
+                home_country = COALESCE(?, home_country),
+                onboarding_answers_json = COALESCE(?, onboarding_answers_json)
+            WHERE id = ?
+            """,
+            (
+                parsed_grade,
+                parsed_budget,
+                str(home_city).strip() if home_city is not None else None,
+                normalize_country(home_country) if home_country is not None else None,
+                ob_json,
+                user_id,
+            ),
+        )
+
+    prefs = payload.get("preferences")
+    if prefs is not None:
+        if not isinstance(prefs, list) or len(prefs) > 200:
+            return 400, {"error": msg("bad_request", lang)}
+        for pref in prefs:
+            if not isinstance(pref, Mapping):
+                return 400, {"error": msg("bad_request", lang)}
+        code_map = {
+            r["code"]: r["id"]
+            for r in conn.execute("SELECT id, code FROM criteria_definitions").fetchall()
+        }
+        valid_ids = set(code_map.values())
+        conn.execute("DELETE FROM user_preferences WHERE user_id = ?", (user_id,))
+        for pref in prefs:
+            raw_crit_id = pref.get("criterion_id") or code_map.get(pref.get("code"))
+            if not raw_crit_id:
+                continue
+            try:
+                crit_id = int(raw_crit_id)
+            except (ValueError, TypeError):
+                return 400, {"error": msg("bad_request", lang)}
+            if crit_id not in valid_ids:
+                continue
+            t_num = _parse_finite_float(pref.get("target_num"))
+            if pref.get("target_num") is not None and t_num is None:
+                return 400, {"error": msg("bad_request", lang)}
+            weight = _parse_finite_float(pref.get("weight", 1.0))
+            if weight is None or weight < 0:
+                return 400, {"error": msg("bad_request", lang)}
+            min_b = _parse_finite_float(pref.get("min_bound"))
+            if pref.get("min_bound") is not None and min_b is None:
+                return 400, {"error": msg("bad_request", lang)}
+            max_b = _parse_finite_float(pref.get("max_bound"))
+            if pref.get("max_bound") is not None and max_b is None:
+                return 400, {"error": msg("bad_request", lang)}
+            t_bool = pref.get("target_bool")
+            conn.execute(
+                """
+                INSERT INTO user_preferences
+                    (user_id, criterion_id, target_num, target_bool, target_text,
+                     weight, min_bound, max_bound)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(user_id, criterion_id) DO UPDATE SET
+                    target_num = excluded.target_num,
+                    target_bool = excluded.target_bool,
+                    target_text = excluded.target_text,
+                    weight = excluded.weight,
+                    min_bound = excluded.min_bound,
+                    max_bound = excluded.max_bound
+                """,
+                (
+                    user_id,
+                    crit_id,
+                    t_num,
+                    None if t_bool is None else int(bool(t_bool)),
+                    pref.get("target_text"),
+                    weight,
+                    min_b,
+                    max_b,
+                ),
+            )
+
+    conn.commit()
+    return 200, {
+        "message": msg("preferences_saved", lang),
+        "data": get_user_preferences(conn, user_id),
+    }
+

@@ -1,0 +1,494 @@
+/* School space, messaging and the apply box of the university dialog. */
+
+.count-badge {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background-color: var(--blue-primary);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-text {
+  font-weight: 700;
+}
+
+.status-applied {
+  color: var(--blue-primary);
+}
+
+.status-accepted {
+  color: var(--green-accent);
+}
+
+.status-rejected {
+  color: var(--danger-text);
+}
+
+/* School dashboard */
+.school-head {
+  margin-bottom: 20px;
+}
+
+.school-title {
+  margin: 6px 0 4px;
+  font-size: 30px;
+}
+
+.school-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin-bottom: 24px;
+  border-top: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.school-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px 14px 0;
+}
+
+.school-stat + .school-stat {
+  padding-left: 16px;
+  border-left: 1px solid var(--border-hairline);
+}
+
+.school-stat-value {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.school-stat-label {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.school-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-bottom: 16px;
+}
+
+.school-toolbar .segmented-tabs {
+  margin-bottom: 0;
+}
+
+.school-search {
+  flex: 1 1 220px;
+  max-width: 340px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font: inherit;
+}
+
+.school-table td:first-child {
+  min-width: 190px;
+}
+
+.school-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.profile-block {
+  margin-top: 20px;
+}
+
+.profile-block h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.modal-foot {
+  padding: 14px 24px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.profile-feedback:not(:empty) {
+  margin-bottom: 10px;
+}
+
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Messaging */
+.msg-shell {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  min-height: 520px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.msg-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 640px;
+  overflow-y: auto;
+  border-right: 1px solid var(--border-hairline);
+}
+
+.msg-empty {
+  margin: 0;
+  padding: 20px;
+  color: var(--ink-muted);
+}
+
+.msg-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 16px;
+  border: none;
+  border-bottom: 1px solid var(--border-hairline);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.msg-thread:hover {
+  background-color: var(--bg-muted);
+}
+
+.msg-thread.active {
+  background-color: var(--blue-tint);
+}
+
+.msg-thread-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.msg-thread-snippet {
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.msg-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.msg-pane > .msg-empty {
+  margin: auto;
+}
+
+.msg-pane-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.msg-pane-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.msg-back {
+  display: none;
+}
+
+.msg-messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 280px;
+  max-height: 480px;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.msg-bubble {
+  max-width: min(520px, 85%);
+  padding: 10px 14px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-muted);
+}
+
+.msg-bubble.mine {
+  align-self: flex-end;
+  border-color: var(--blue-border);
+  background-color: var(--blue-tint);
+}
+
+.msg-bubble p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.msg-time {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.msg-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.msg-pane > .alert {
+  margin: 12px 16px;
+}
+
+.msg-input {
+  flex: 1;
+  min-height: 44px;
+  max-height: 160px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font: inherit;
+  resize: vertical;
+}
+
+/* Apply box in the university dialog */
+.apply-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.apply-box h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.apply-box .key-value-list {
+  width: 100%;
+  margin: 0;
+}
+
+.apply-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.apply-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.apply-consent input {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+}
+
+@media (max-width: 767px) {
+  .school-title {
+    font-size: 24px;
+  }
+
+  .school-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .school-stat {
+    padding: 12px 12px 12px 0;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .school-stat:nth-child(even) {
+    padding-left: 16px;
+    border-left: 1px solid var(--border-hairline);
+  }
+
+  .school-stat:nth-child(odd) {
+    border-left: none;
+    padding-left: 0;
+  }
+
+  .school-stat:last-child {
+    border-bottom: none;
+  }
+
+  .school-toolbar .segmented-tabs,
+  .school-search {
+    width: 100%;
+    max-width: none;
+  }
+
+  .school-search {
+    height: 48px;
+  }
+
+  .modal-foot {
+    padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .profile-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .profile-actions .btn {
+    white-space: normal;
+  }
+
+  .profile-actions .btn-primary {
+    grid-column: 1 / -1;
+  }
+
+  .school-stat:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    padding-left: 0;
+    border-left: none;
+  }
+
+  .results-table td .count-badge {
+    align-self: flex-start;
+    margin-left: 0;
+  }
+
+  .school-toolbar .segmented-tabs {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+
+  .school-toolbar .segmented-btn {
+    flex: 1 0 auto;
+    width: auto;
+    text-align: center;
+    white-space: nowrap;
+    border-bottom: none;
+  }
+
+  .msg-shell {
+    display: block;
+    min-height: 0;
+  }
+
+  .msg-shell .msg-pane {
+    display: none;
+  }
+
+  .msg-shell.showing-thread .msg-list {
+    display: none;
+  }
+
+  .msg-shell.showing-thread .msg-pane {
+    display: flex;
+  }
+
+  .msg-list {
+    max-height: none;
+    border-right: none;
+  }
+
+  .msg-thread {
+    min-height: 72px;
+  }
+
+  .msg-back {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .msg-pane-head h2 {
+    font-size: 16px;
+    overflow-wrap: anywhere;
+  }
+
+  .msg-messages {
+    min-height: 0;
+    max-height: 56vh;
+    max-height: 56dvh;
+  }
+
+  .msg-composer {
+    flex-direction: column;
+    align-items: stretch;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .msg-input {
+    min-height: 72px;
+  }
+}
+
+/* Admin: school account form */
+.school-password-row {
+  display: flex;
+  gap: 10px;
+}
+
+.school-password-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.school-created .key-value-list {
+  margin: 10px 0 12px;
+}
+
+.school-created p {
+  margin: 0;
+  font-weight: 700;
+}
+
+@media (max-width: 767px) {
+  .school-password-row {
+    flex-direction: column;
+  }
+
+  .school-password-row input {
+    flex: none;
+  }
+}

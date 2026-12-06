@@ -1,0 +1,162 @@
+# ==============================================================================
+# FICHIERS SYSTÈME & OS
+# ==============================================================================
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon\r\r
+._*
+.Spotlight-V100
+.Trashes
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+
+# Linux
+.directory
+.Trash-*
+
+# ==============================================================================
+# FICHIERS TEMPORAIRES & ÉDITEURS (EMACS, VIM, NANO...)
+# ==============================================================================
+
+# Sauvegardes terminant par ~
+*~
+
+# Auto-sauvegardes (#fichier# ou .#fichier)
+#*#
+.#*
+
+# Fichiers temporaires Vim (.swp, .swo, .swn...)
+.*.sw[a-p]
+.*.swo
+.*.swp
+
+# Visual Studio Code
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# JetBrains
+.idea/
+*.iws
+*.iml
+*.ipr
+out/
+
+# Sublime Text / Eclipse / NetBeans
+*.sublime-project
+*.sublime-workspace
+.project
+.classpath
+.settings/
+.nbproject/
+
+# ==============================================================================
+# C / C++ (COMPILATION, ARTEFACTS & OUTILS)
+# ==============================================================================
+
+# Fichiers objets & bibliothèques
+*.o
+*.obj
+*.ko
+*.la
+*.lo
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+
+# Exécutables, binaires & dossiers de débogage
+*.out
+*.exe
+*.app
+*.dSYM/
+*.pdb
+*.ilk
+
+# Dépendances & configurations d'outils C
+*.d
+.deps/
+.dirstamp
+compile_commands.json
+.clangd/
+
+# Fichiers de couverture de test (ex: gcov, Criterion)
+*.gcno
+*.gcda
+*.gcov
+
+# ==============================================================================
+# SECRETS & SÉCURITÉ
+# ==============================================================================
+
+.env
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key
+*.cert
+*.crt
+*.pfx
+*.p12
+
+# ==============================================================================
+# LOGS, DUMPS & CACHES TEMPORAIRES
+# ==============================================================================
+
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+*.stackdump
+core
+*.dmp
+
+tmp/
+temp/
+.cache/
+.coverage
+coverage/
+*.lcov
+
+# ==============================================================================
+# AUTRES ENVIRONNEMENTS & DÉPENDANCES
+# ==============================================================================
+
+# Node.js
+node_modules/
+dist/
+build/
+.next/
+.nuxt/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+*.egg-info/
+.pytest_cache/
+
+# Rust / JVM
+/target/
+*.class
+.gradle/

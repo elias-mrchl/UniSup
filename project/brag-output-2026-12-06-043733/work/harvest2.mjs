@@ -1,0 +1,36 @@
+import { spawn } from "node:child_process";
+import { writeFileSync, rmSync } from "node:fs";
+const BASE = "http://localhost:8010";
+const OUT = new URL("./snap/", import.meta.url).pathname;
+const prof = "/tmp/claude-1000/s/994529441604/scratchpad/prof-h2"; rmSync(prof, { recursive: true, force: true });
+const chrome = spawn("google-chrome-stable", ["--headless=new","--no-sandbox","--disable-gpu","--hide-scrollbars","--remote-debugging-port=9340","--window-size=1920,1080",`--user-data-dir=${prof}`,"about:blank"], { stdio: "ignore" });
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+let ws; for (let i = 0; i < 40; i++) { try { const l = await (await fetch("http://127.0.0.1:9340/json")).json(); const p = l.find(t => t.type === "page"); if (p) { ws = new WebSocket(p.webSocketDebuggerUrl); break; } } catch {} await sleep(250); }
+await new Promise(r => ws.onopen = r);
+let id = 0; const pend = new Map(); ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { pend.get(d.id)(d.result); pend.delete(d.id); } };
+const send = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
+const save = (name, html) => { writeFileSync(OUT + name + ".html", html); console.log("saved", name, html ? html.length : "EMPTY"); };
+const go = async (url, wait) => { await send("Page.navigate", { url: BASE + url }); await sleep(wait); };
+await send("Page.enable");
+await send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+await go("/legal", 600);
+await ev(`localStorage.setItem('unisup_lang','fr'); localStorage.setItem('unisup_onb_mode','swipe'); localStorage.setItem('unisup_theme','dark'); true`);
+await go("/dev/demo?step=matches", 9000);
+// make sure the demo student is in French
+await ev(`window.UniSupApp.api.request('/api/preferences', {method:'PUT', body: JSON.stringify({preferred_lang:'fr'})}).catch(()=>0)`);
+await ev(`localStorage.setItem('unisup_lang','fr'); true`);
+await go("/dev/demo?step=matches", 8000);
+console.log("lang check:", await ev(`document.querySelector('.sponsor-label') ? document.querySelector('.sponsor-label').innerText : 'NO SLOT'`), "|", await ev(`document.querySelector('h1').innerText`));
+save("sponsor_slot", await ev(`(document.querySelector('.sponsor-slot:not([hidden])')||{}).outerHTML || ''`));
+save("matches_new", await ev(`document.querySelector('.demo-page').innerHTML`));
+await go("/dev/demo?step=school", 9000);
+save("modal_new", await ev(`document.querySelector('#uni-detail-modal').outerHTML`));
+await go("/dev/demo?step=sponsor", 3000);
+save("panel_plans", await ev(`document.querySelector('.demo-page').innerHTML`));
+await ev(`document.querySelector('.sponsor-plan .btn').click(); true`); await sleep(400);
+save("panel_checkout", await ev(`document.querySelector('.demo-page').innerHTML`));
+await ev(`document.querySelector('.sponsor-actions .btn-primary').click(); true`); await sleep(500);
+save("panel_active", await ev(`document.querySelector('.demo-page').innerHTML`));
+console.log("active text:", await ev(`document.querySelector('.sponsor-stats').innerText.replace(/\\n+/g,' | ')`));
+chrome.kill(); process.exit(0);

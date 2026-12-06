@@ -1,0 +1,499 @@
+/* Phone layout. Loaded after base.css and theme.css; colours come from the shared tokens so both themes work. */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+button,
+a,
+select,
+summary,
+.ob-option {
+  touch-action: manipulation;
+}
+
+/* iOS Safari zooms the page when a focused field is below 16px. */
+@media (hover: none) and (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 767px) {
+  .container {
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+  }
+
+  .page-section {
+    padding-top: 24px;
+    padding-bottom: 40px;
+  }
+
+  /* Header: brand and actions on one row, section links scroll on the next. Language is in the menu drawer. */
+  .header-inner {
+    min-height: 56px;
+    gap: 4px 12px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .brand-link {
+    min-height: 44px;
+  }
+
+  .header-actions {
+    margin-left: auto;
+    gap: 8px;
+  }
+
+  .header-actions .lang-dd,
+  .header-actions .lang-select {
+    display: none;
+  }
+
+  .header-actions .btn-sm {
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+
+  .hamburger-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .main-nav {
+    gap: 4px;
+    padding-bottom: 0;
+    scrollbar-width: none;
+  }
+
+  .main-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav-link {
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 15px;
+  }
+
+  .nav-drawer {
+    width: min(360px, 92vw);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .drawer-close-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .drawer-link {
+    min-height: 48px;
+  }
+
+  /* Buttons and forms */
+  .btn {
+    min-height: 44px;
+  }
+
+  .btn-sm {
+    min-height: 44px;
+  }
+
+  .hero-cta-row .btn {
+    flex: 1 1 100%;
+  }
+
+  .hero-atlas {
+    opacity: 0.7;
+  }
+
+  .hero-vignette {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.92) 0%,
+      rgba(255, 255, 255, 0.86) 55%,
+      rgba(255, 255, 255, 0.94) 100%
+    );
+  }
+
+  :root[data-theme="dark"] .hero-vignette {
+    background: linear-gradient(
+      180deg,
+      rgba(9, 9, 11, 0.92) 0%,
+      rgba(9, 9, 11, 0.84) 55%,
+      rgba(9, 9, 11, 0.94) 100%
+    );
+  }
+
+  .atlas-callout {
+    display: none;
+  }
+
+  html.has-scroll-motion [data-reveal="left"].is-below,
+  html.has-scroll-motion [data-reveal="left"].is-above {
+    transform: translate3d(-28px, 12px, 0);
+  }
+
+  html.has-scroll-motion [data-reveal="right"].is-below,
+  html.has-scroll-motion [data-reveal="right"].is-above {
+    transform: translate3d(28px, 12px, 0);
+  }
+
+  .field input,
+  .field select,
+  .field textarea {
+    height: 48px;
+  }
+
+  .field textarea {
+    height: auto;
+    min-height: 120px;
+  }
+
+  .password-toggle {
+    width: 44px;
+    height: 44px;
+    right: 2px;
+  }
+
+  .auth-shell {
+    margin: 8px auto;
+    padding: 22px 18px;
+  }
+
+  .auth-shell p a,
+  .page-section p > a {
+    display: inline-block;
+    padding: 10px 0;
+  }
+
+  .panel {
+    padding: 18px;
+  }
+
+  .key-value-list li > strong {
+    min-width: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  /* Onboarding */
+  .ob-q-title {
+    font-size: 24px;
+  }
+
+  .ob-option {
+    min-height: 56px;
+  }
+
+  .ob-option-title {
+    font-size: 16px;
+  }
+
+  .ob-auto-wrap input[type="text"] {
+    height: 52px;
+    font-size: 16px;
+  }
+
+  .ob-auto-list {
+    max-height: 260px;
+  }
+
+  .ob-auto-item {
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  .ob-tag {
+    min-height: 44px;
+    padding: 4px 6px 4px 12px;
+    font-size: 14px;
+  }
+
+  .ob-tag-remove {
+    width: 36px;
+    height: 36px;
+    font-size: 20px;
+  }
+
+  .ob-actions {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .ob-actions-left,
+  .ob-actions-right {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .ob-actions .btn {
+    min-height: 44px;
+  }
+
+  .btn-circle-next {
+    width: 52px;
+    height: 52px;
+  }
+
+  /* Explore filters */
+  .workspace-grid {
+    gap: 16px;
+  }
+
+  .segmented-tabs {
+    display: flex;
+    width: 100%;
+  }
+
+  .segmented-btn {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 14px;
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .criteria-accordion summary {
+    font-size: 14px;
+  }
+
+  .criterion-item-head {
+    font-size: 14px;
+  }
+
+  .criterion-controls {
+    grid-template-columns: minmax(0, 1fr) 88px;
+    gap: 8px;
+  }
+
+  .criterion-controls input,
+  .criterion-controls select {
+    height: 44px;
+    font-size: 16px;
+  }
+
+  .explore-map {
+    height: 260px;
+  }
+
+  .workspace-grid [aria-live] {
+    scroll-margin-top: 112px;
+  }
+
+  .suggestions-head > div:last-child {
+    width: 100%;
+  }
+
+  .suggestions-head .btn {
+    flex: 1 1 0;
+  }
+
+  /* Result tables become one card per row (cells are labelled by mobile.js). */
+  .results-table-wrap {
+    border: none;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .results-table,
+  .results-table tbody {
+    display: block;
+  }
+
+  .results-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .results-table tbody {
+    display: grid;
+    gap: 10px;
+    counter-reset: result-row;
+  }
+
+  .results-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px 8px;
+    padding: 14px;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-lg);
+    counter-increment: result-row;
+  }
+
+  .results-table tbody tr:active {
+    background-color: var(--bg-muted);
+  }
+
+  .results-table tbody tr.selected-row {
+    border-color: var(--blue-primary);
+  }
+
+  .results-table td {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    grid-column: 1 / -1;
+    min-width: 0;
+    padding: 0;
+    border-bottom: none;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+
+  .results-table td[data-label]::before {
+    content: attr(data-label);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+
+  .results-table td.cell-primary {
+    font-size: 16px;
+  }
+
+  .results-table td.cell-primary::before {
+    content: none;
+  }
+
+  .results-table td.cell-rank {
+    display: none;
+  }
+
+  .results-table.has-rank td.cell-primary strong::before {
+    content: counter(result-row) ". ";
+    color: var(--ink-muted);
+    font-weight: 600;
+  }
+
+  .results-table td.cell-metric {
+    grid-column: span 2;
+  }
+
+  .results-table td a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+  }
+
+  /* Detail dialog as a bottom sheet */
+  .modal-scrim {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal-box {
+    width: 100%;
+    max-height: 90vh;
+    max-height: 90dvh;
+    border-radius: 16px 16px 0 0;
+    border-bottom: none;
+    animation: sheetUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .modal-head {
+    padding: 16px 18px;
+  }
+
+  .modal-body {
+    padding: 16px 18px calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .modal-head .drawer-close-btn {
+    flex-shrink: 0;
+  }
+
+  .site-footer {
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 480px) {
+  #header-login-btn {
+    display: none;
+  }
+
+  .main-nav .nav-link[href="/"] {
+    display: none;
+  }
+
+  .main-nav {
+    gap: 2px;
+  }
+
+  .nav-link {
+    padding: 0 8px;
+    font-size: 14px;
+  }
+
+  .segmented-tabs {
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .segmented-btn {
+    width: 100%;
+    text-align: left;
+    white-space: normal;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .segmented-btn:last-child {
+    border-bottom: none;
+  }
+}
+
+@media (max-width: 400px) {
+  #nav-account-link {
+    display: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .ob-card {
+    padding: 18px 14px;
+  }
+
+  .auth-shell {
+    padding: 20px 14px;
+  }
+
+  .hero h1 {
+    font-size: 30px;
+  }
+}
+
+@keyframes sheetUp {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-box {
+    animation: none;
+  }
+}
