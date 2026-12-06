@@ -375,7 +375,7 @@
       if (!document.contains(scrim)) return;
       const fit = s.fit;
       const answers = s.answers || {};
-      const toLabels = (list, mapper) => (Array.isArray(list) ? list.map(mapper).join(", ") : "");
+      const toLabels = (list, mapper) => (Array.isArray(list) ? list.map((item) => mapper(item)).join(", ") : "");
       const feedback = el("div", { class: "profile-feedback", "aria-live": "polite" });
 
       const actions = [];

@@ -89,7 +89,7 @@ export function departureBoard({ grade }) {
         status.textContent = t("board.empty");
         return;
       }
-      replace(list, destinations.map(row));
+      replace(list, destinations.map((dest) => row(dest)));
       element.classList.add("is-ready");
     })
     .catch((err) => {
