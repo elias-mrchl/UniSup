@@ -4737,9 +4737,10 @@
 
     function describe(f) {
       const fieldLabel = LOOKUP_FIELDS.find(([v]) => v === f.field);
+      const langIdx = fr ? 2 : 1;
       return [
         f.city,
-        fieldLabel ? (fr ? fieldLabel[2] : fieldLabel[1]) : "",
+        fieldLabel ? fieldLabel[langIdx] : "",
         f.country ? countryNames(f.country) : "",
       ].filter(Boolean).join(" · ");
     }
