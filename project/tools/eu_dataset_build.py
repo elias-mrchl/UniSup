@@ -472,31 +472,51 @@ def _eter_website(url: str) -> str:
     return url
 
 
+def _eter_str(row: dict[str, str], key: str) -> str:
+    val = row.get(key)
+    return val.strip() if val else ""
+
+
+def _eter_students_total(row: dict[str, str]) -> Optional[int]:
+    isced57 = _eter_num(row.get("Total students enrolled ISCED 5-7", ""))
+    isced8 = _eter_num(row.get("Total students enrolled at ISCED 8", ""))
+    parts = [p for p in (isced57, isced8) if p is not None]
+    if not parts:
+        return None
+    total = int(sum(parts))
+    return total if total > 0 else None
+
+
+def _eter_public_flag(cc: str, legal: str) -> Optional[bool]:
+    if cc in _ETER_DEPENDENT_IS_PRIVATE and legal == "2":
+        return False
+    return _ETER_PUBLIC.get(legal)
+
+
 def _parse_eter_row(row: dict[str, str], last_year: dict[str, str]) -> Optional[dict[str, Any]]:
     cc = _ETER_COUNTRY.get(row[_ETER_COL_COUNTRY], row[_ETER_COL_COUNTRY])
     if cc not in COUNTRIES:
         return None
-    parts = [_eter_num(row.get("Total students enrolled ISCED 5-7", "")), _eter_num(row.get("Total students enrolled at ISCED 8", ""))]
-    students = int(sum(p or 0 for p in parts)) or None if any(p is not None for p in parts) else None
     founded = _eter_num(row.get("Foundation year", ""))
-    ror = (row.get("ROR ID") or "").strip()
-    legal = (row.get("Legal status") or "").strip()
+    ror = _eter_str(row, "ROR ID")
+    legal = _eter_str(row, "Legal status")
+    valid_founded = int(founded) if founded and 900 < founded < 2100 else None
     return {
         "eter": row["ETER ID"],
         "cc": cc,
-        "name": (row.get("Institution Name") or "").strip(),
-        "name_en": (row.get("English Institution Name") or "").strip(),
-        "acr": (row.get("Institution Acronym") or "").strip(),
+        "name": _eter_str(row, "Institution Name"),
+        "name_en": _eter_str(row, "English Institution Name"),
+        "acr": _eter_str(row, "Institution Acronym"),
         "ror": "" if ror in _ETER_MISSING else ror.rstrip("/").rsplit("/", 1)[-1],
-        "city": (row.get("Name of the city") or "").strip(),
+        "city": _eter_str(row, "Name of the city"),
         "lat": _eter_num(row.get("Geographic coordinates - latitude", "")),
         "lon": _eter_num(row.get("Geographic coordinates - longitude", "")),
         "website": _eter_website(row.get("Institutional website", "")),
-        "public": False if (cc in _ETER_DEPENDENT_IS_PRIVATE and legal == "2") else _ETER_PUBLIC.get(legal),
-        "applied": (row.get("Institution Category standardized") or "").strip() == "2",
-        "category_en": (row.get("Institution Category - English") or "").strip(),
-        "students": students,
-        "founded": int(founded) if founded and 900 < founded < 2100 else None,
+        "public": _eter_public_flag(cc, legal),
+        "applied": _eter_str(row, "Institution Category standardized") == "2",
+        "category_en": _eter_str(row, "Institution Category - English"),
+        "students": _eter_students_total(row),
+        "founded": valid_founded,
         "fields": _eter_fields(row),
         "current": row[_ETER_COL_YEAR] == last_year[row[_ETER_COL_COUNTRY]],
     }

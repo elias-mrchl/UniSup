@@ -140,27 +140,40 @@ def _reduce_openalex_topics(rec: dict[str, Any]) -> list[list[Any]]:
     return topics
 
 
+def _oa_str(mapping: dict[str, Any], key: str) -> str:
+    val = mapping.get(key)
+    return val if val else ""
+
+
+def _oa_id_tail(mapping: dict[str, Any], key: str) -> str:
+    val = _oa_str(mapping, key)
+    return str(val).rsplit("/", 1)[-1] if val else ""
+
+
 def _reduce_openalex(rec: dict[str, Any]) -> dict[str, Any]:
-    geo = rec.get("geo") or {}
-    ids = rec.get("ids") or {}
+    geo = rec.get("geo") if isinstance(rec.get("geo"), dict) else {}
+    ids = rec.get("ids") if isinstance(rec.get("ids"), dict) else {}
+    alt = rec.get("display_name_alternatives")
+    acr = rec.get("display_name_acronyms")
+    lineage = rec.get("lineage")
     return {
-        "oa": str(rec.get("id") or "").rsplit("/", 1)[-1],
-        "ror": str(ids.get("ror") or rec.get("ror") or "").rsplit("/", 1)[-1],
-        "wd": str(ids.get("wikidata") or "").rsplit("/", 1)[-1],
-        "name": rec.get("display_name") or "",
-        "alt": list(rec.get("display_name_alternatives") or [])[:8],
-        "acr": list(rec.get("display_name_acronyms") or [])[:4],
-        "cc": rec.get("country_code") or "",
-        "url": rec.get("homepage_url") or "",
-        "works": int(rec.get("works_count") or 0),
-        "cites": int(rec.get("cited_by_count") or 0),
-        "status": rec.get("status") or "",
-        "lineage": len(rec.get("lineage") or []),
-        "city": geo.get("city") or "",
-        "region": geo.get("region") or "",
+        "oa": _oa_id_tail(rec, "id"),
+        "ror": _oa_id_tail(ids, "ror") or _oa_id_tail(rec, "ror"),
+        "wd": _oa_id_tail(ids, "wikidata"),
+        "name": _oa_str(rec, "display_name"),
+        "alt": list(alt[:8]) if alt else [],
+        "acr": list(acr[:4]) if acr else [],
+        "cc": _oa_str(rec, "country_code"),
+        "url": _oa_str(rec, "homepage_url"),
+        "works": int(rec.get("works_count", 0) or 0),
+        "cites": int(rec.get("cited_by_count", 0) or 0),
+        "status": _oa_str(rec, "status"),
+        "lineage": len(lineage) if lineage else 0,
+        "city": _oa_str(geo, "city"),
+        "region": _oa_str(geo, "region"),
         "lat": geo.get("latitude"),
         "lon": geo.get("longitude"),
-        "geoname": geo.get("geonames_city_id") or "",
+        "geoname": _oa_str(geo, "geonames_city_id"),
         "topics": _reduce_openalex_topics(rec),
     }
 

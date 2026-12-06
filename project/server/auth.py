@@ -268,6 +268,30 @@ def _check_password(row: sqlite3.Row, password: str) -> bool:
     return hmac.compare_digest(candidate, row["password_hash"])
 
 
+def _validate_profile_identity_fields(
+    conn: sqlite3.Connection,
+    user_id: int,
+    payload: Mapping[str, Any],
+    lang: str,
+    fields: dict[str, Any],
+) -> Optional[tuple[int, dict[str, Any]]]:
+    if "full_name" in payload:
+        name = str(payload.get("full_name") or "").strip()
+        if len(name) > MAX_NAME_LENGTH:
+            return 400, {"error": msg("bad_request", lang)}
+        if find_forbidden_word(conn, name):
+            return 400, {"error": msg("forbidden_username", lang)}
+        fields["full_name"] = name
+    if "email" in payload:
+        email = str(payload.get("email") or "").strip().lower()
+        if not _valid_email(email):
+            return 400, {"error": msg("invalid_email", lang)}
+        if conn.execute("SELECT id FROM users WHERE email = ? AND id != ?", (email, user_id)).fetchone():
+            return 409, {"error": msg("email_taken", lang)}
+        fields["email"] = email
+    return None
+
+
 def _parse_profile_updates(
     conn: sqlite3.Connection,
     user_id: int,
@@ -275,20 +299,8 @@ def _parse_profile_updates(
     lang: str,
 ) -> tuple[Optional[dict[str, Any]], Optional[tuple[int, dict[str, Any]]]]:
     fields: dict[str, Any] = {}
-    if "full_name" in payload:
-        name = str(payload.get("full_name") or "").strip()
-        if len(name) > MAX_NAME_LENGTH:
-            return None, (400, {"error": msg("bad_request", lang)})
-        if find_forbidden_word(conn, name):
-            return None, (400, {"error": msg("forbidden_username", lang)})
-        fields["full_name"] = name
-    if "email" in payload:
-        email = str(payload.get("email") or "").strip().lower()
-        if not _valid_email(email):
-            return None, (400, {"error": msg("invalid_email", lang)})
-        if conn.execute("SELECT id FROM users WHERE email = ? AND id != ?", (email, user_id)).fetchone():
-            return None, (409, {"error": msg("email_taken", lang)})
-        fields["email"] = email
+    if err := _validate_profile_identity_fields(conn, user_id, payload, lang, fields):
+        return None, err
     if "home_country" in payload:
         fields["home_country"] = normalize_country(payload.get("home_country") or "")
     if "home_city" in payload:

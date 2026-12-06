@@ -653,6 +653,17 @@ def _has_keyword(words: set[str], keywords: frozenset[str]) -> bool:
     return False
 
 
+def _is_trusted_research_profile(
+    u: sqlite3.Row,
+    share: float,
+    specialised: bool,
+    psup_tokens: Optional[set[str]],
+) -> bool:
+    if psup_tokens or int(u["research_works"] or 0) < MIN_RESEARCH_WORKS:
+        return False
+    return share >= MAJOR_RESEARCH_SHARE or (not specialised and str(u["country_code"] or "").upper() != "FR")
+
+
 def _score_single_field(
     u: sqlite3.Row,
     field: str,
@@ -679,12 +690,7 @@ def _score_single_field(
         direct.append(85.0)
     if own_name & FIELD_SCHOOL_NAMES.get(field, frozenset()):
         direct.append(90.0)
-    trusted = (
-        not psup_tokens
-        and int(u["research_works"] or 0) >= MIN_RESEARCH_WORKS
-        and (share >= MAJOR_RESEARCH_SHARE or (not specialised and str(u["country_code"] or "").upper() != "FR"))
-    )
-    if evidence and not direct and not trusted:
+    if evidence and not direct and not _is_trusted_research_profile(u, share, specialised, psup_tokens):
         evidence = [min(max(evidence), INDIRECT_FIT_CAP)]
     combined = evidence + direct
     return max(combined) if combined else None

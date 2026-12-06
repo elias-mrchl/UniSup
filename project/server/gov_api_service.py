@@ -241,50 +241,68 @@ def _match_category_keywords(text: str, rules: tuple[tuple[str, tuple[str, ...]]
     return None
 
 
+_DIRECT_DOMINANT_CAT = {
+    "Ecole d'Ingénieur": "engineering_school",
+    "Ecole de Commerce": "business_school",
+    "CPGE": "grande_ecole",
+    "BUT": "applied_sciences",
+    "PASS": "medical_health",
+    "Licence_Las": "medical_health",
+    "IFSI": "medical_health",
+    "EFTS": "social_work",
+}
+_BROAD_UNI_EXCLUDES = ("iut", "i.u.t", "inspe", "inspé", "polytech", "antenne")
+_ART_FALLBACK_KEYWORDS = ("art", "design", "architecture", "conservatoire", "musique")
+
+
+def _psup_str(rec: Mapping[str, Any], *keys: str) -> str:
+    for key in keys:
+        val = rec.get(key)
+        if val:
+            text = str(val).strip()
+            if text:
+                return text
+    return ""
+
+
+def _is_broad_university_group(dominant: str, inst_name: str, count: int) -> bool:
+    if dominant in ("Licence", "Licence_Las", "PASS") and count >= 5:
+        return True
+    has_uni_token = "universit" in inst_name or "institut catholique" in inst_name
+    return has_uni_token and not any(k in inst_name for k in _BROAD_UNI_EXCLUDES)
+
+
+def _match_dominant_category(dominant: str, records: list[dict[str, Any]], joined: str) -> Optional[str]:
+    if dominant in _DIRECT_DOMINANT_CAT:
+        return _DIRECT_DOMINANT_CAT[dominant]
+    if dominant == "BTS":
+        alt_count = sum(1 for r in records if _has_alternance(r))
+        return "vocational_alternance" if alt_count * 2 >= len(records) else "applied_sciences"
+    if dominant == "Autre formation" and any(kw in joined for kw in _ART_FALLBACK_KEYWORDS):
+        return "art_conservatory"
+    return None
+
+
 def _pick_category_code(records: list[dict[str, Any]], is_public: bool) -> str:
-    fili_counts = Counter((r.get("fili") or "").strip() for r in records)
+    fili_counts = Counter(_psup_str(r, "fili") for r in records)
     dominant = fili_counts.most_common(1)[0][0] if fili_counts else ""
-    inst_name = " ".join(str(r.get("g_ea_lib_vx") or "").lower() for r in records[:3])
+    inst_name = " ".join(_psup_str(r, "g_ea_lib_vx").lower() for r in records[:3])
     joined = " ".join(
-        f"{r.get('g_ea_lib_vx', '')} {r.get('lib_for_voe_ins', '')} {r.get('fil_lib_voe_acc', '')}".lower()
+        f"{_psup_str(r, 'g_ea_lib_vx')} {_psup_str(r, 'lib_for_voe_ins')} {_psup_str(r, 'fil_lib_voe_acc')}".lower()
         for r in records[:10]
     )
 
     hit = _match_category_keywords(inst_name, _INST_KEYWORDS)
     if hit:
         return hit
-
-    is_broad_uni = (
-        (dominant in ("Licence", "Licence_Las", "PASS") and len(records) >= 5)
-        or (
-            ("universit" in inst_name or "institut catholique" in inst_name)
-            and not any(k in inst_name for k in ("iut", "i.u.t", "inspe", "inspé", "polytech", "antenne"))
-        )
-    )
-    if is_broad_uni:
+    if _is_broad_university_group(dominant, inst_name, len(records)):
         return "public_university" if is_public else "private_university"
-
     joined_hit = _match_category_keywords(joined, _JOINED_KEYWORDS)
     if joined_hit:
         return joined_hit
-
-    direct = {
-        "Ecole d'Ingénieur": "engineering_school",
-        "Ecole de Commerce": "business_school",
-        "CPGE": "grande_ecole",
-        "BUT": "applied_sciences",
-        "PASS": "medical_health",
-        "Licence_Las": "medical_health",
-        "IFSI": "medical_health",
-        "EFTS": "social_work",
-    }
-    if dominant in direct:
-        return direct[dominant]
-    if dominant == "BTS":
-        alt_count = sum(1 for r in records if _has_alternance(r))
-        return "vocational_alternance" if alt_count * 2 >= len(records) else "applied_sciences"
-    if dominant == "Autre formation" and any(kw in joined for kw in ("art", "design", "architecture", "conservatoire", "musique")):
-        return "art_conservatory"
+    dominant_hit = _match_dominant_category(dominant, records, joined)
+    if dominant_hit:
+        return dominant_hit
     return "public_university" if is_public else "private_university"
 
 
@@ -563,6 +581,94 @@ def _record_dataset_sync(
     )
 
 
+def _compute_parcoursup_uni_metadata(
+    uai: str,
+    grp: list[dict[str, Any]],
+    cat_map: dict[str, int],
+) -> dict[str, Any]:
+    first = grp[0]
+    inst_name = _psup_str(first, "g_ea_lib_vx") or uai
+    city = _psup_str(first, "ville_etab", "dep_lib") or "France"
+    contrat = _psup_str(first, "contrat_etab")
+    is_public = int(contrat.lower() == "public" or contrat == "")
+    cat_code = _pick_category_code(grp, bool(is_public))
+    cat_id = cat_map.get(cat_code) or cat_map.get("public_university") or next(iter(cat_map.values()))
+
+    rates = [r_val for rec in grp if (r_val := _to_float(rec.get("taux_acces_ens"))) is not None]
+    # Without a published access rate there is no admission data: 50.0 is only a column
+    # filler and the row is flagged so the search engine never reports it as a probability.
+    acceptance_rate = round(sum(rates) / len(rates), 1) if rates else 50.0
+    geos = [g for rec in grp if (g := _parse_geo(rec.get("g_olocalisation_des_formations"))) and g[0] is not None]
+    tracks = [f for f, _ in Counter(_psup_str(rec, "fili") for rec in grp if rec.get("fili")).most_common(3)]
+    seats = sum(_to_int(rec.get("capa_fin")) or 0 for rec in grp)
+    sess = _psup_str(first, "session")
+    dep_code = _psup_str(first, "dep")
+    return {
+        "uai": uai,
+        "inst_name": inst_name,
+        "city": city,
+        "region": _psup_str(first, "region_etab_aff"),
+        "is_public": is_public,
+        "cat_code": cat_code,
+        "cat_id": cat_id,
+        "has_rates": bool(rates),
+        "acceptance_rate": acceptance_rate,
+        "min_grade": _estimate_min_grade(grp, acceptance_rate),
+        "g_lat": round(sum(g[0] for g in geos) / len(geos), 5) if geos else None,
+        "g_lon": round(sum(g[1] for g in geos) / len(geos), 5) if geos else None,
+        "tuition": _estimate_tuition(contrat, cat_code, bool(is_public)),
+        "website": next((_psup_str(rec, "lien_form_psup") for rec in grp if rec.get("lien_form_psup")), ""),
+        "summary_en": f"{_PSUP_LABEL} {sess} · {len(grp)} program(s) ({', '.join(tracks)}) · {seats} seats · {city} ({dep_code}).",
+        "summary_fr": f"{_PSUP_LABEL} {sess} · {len(grp)} formation(s) ({', '.join(tracks)}) · {seats} places · {city} ({dep_code}).",
+    }
+
+
+def _update_parcoursup_uni_row(conn: sqlite3.Connection, uni_id: int, meta: dict[str, Any]) -> None:
+    has_rates = int(meta["has_rates"])
+    conn.execute(
+        """
+        UPDATE universities
+        SET category_id = CASE WHEN slug LIKE 'psup-%' THEN ? ELSE category_id END,
+            is_public = CASE WHEN slug LIKE 'psup-%' OR sector_known = 0 THEN ? ELSE is_public END,
+            sector_known = 1,
+            acceptance_rate = CASE WHEN ? THEN ? ELSE acceptance_rate END,
+            min_grade = CASE WHEN ? THEN ? ELSE min_grade END,
+            has_admission_data = CASE WHEN ? THEN 1 ELSE has_admission_data END,
+            lat = COALESCE(lat, ?),
+            lon = COALESCE(lon, ?),
+            website = CASE WHEN website = '' THEN ? ELSE website END,
+            summary_en = CASE WHEN slug LIKE 'psup-%' OR summary_en = '' THEN ? ELSE summary_en END,
+            summary_fr = CASE WHEN slug LIKE 'psup-%' OR summary_fr = '' THEN ? ELSE summary_fr END
+        WHERE id = ?
+        """,
+        (
+            meta["cat_id"], meta["is_public"], has_rates, meta["acceptance_rate"], has_rates, meta["min_grade"],
+            has_rates, meta["g_lat"], meta["g_lon"], meta["website"], meta["summary_en"], meta["summary_fr"], uni_id,
+        ),
+    )
+
+
+def _insert_parcoursup_uni_row(conn: sqlite3.Connection, slug: str, meta: dict[str, Any]) -> int:
+    inst_name, city, reg = meta["inst_name"], meta["city"], meta["region"]
+    cur = conn.execute(
+        """
+        INSERT INTO universities
+            (slug, name_en, name_fr, country_code, city, category_id,
+             is_public, acceptance_rate, min_grade, tuition_annual_eur,
+             website, summary_en, summary_fr, region, lat, lon, source, external_id,
+             has_admission_data, tuition_is_estimate, sector_known, city_norm, search_text)
+        VALUES (?, ?, ?, 'FR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'parcoursup', ?, ?, 1, 1, ?, ?)
+        """,
+        (
+            slug, inst_name, inst_name, city, meta["cat_id"], meta["is_public"],
+            meta["acceptance_rate"], meta["min_grade"], meta["tuition"], meta["website"],
+            meta["summary_en"], meta["summary_fr"], reg, meta["g_lat"], meta["g_lon"],
+            meta["uai"], int(meta["has_rates"]), fold(city), search_text_for(inst_name, city, reg),
+        ),
+    )
+    return int(cur.lastrowid)
+
+
 def _upsert_parcoursup_university(
     conn: sqlite3.Connection,
     uai: str,
@@ -574,85 +680,23 @@ def _upsert_parcoursup_university(
     register_index: _ExistingIndex,
     update_universities: bool,
 ) -> int:
-    first = grp[0]
-    inst_name = str(first.get("g_ea_lib_vx") or uai).strip()
-    city = str(first.get("ville_etab") or first.get("dep_lib") or "France").strip()
-    contrat = str(first.get("contrat_etab") or "").strip()
-    is_public = 1 if contrat.lower() == "public" or contrat == "" else 0
-    cat_code = _pick_category_code(grp, bool(is_public))
-    cat_id = cat_map.get(cat_code) or cat_map.get("public_university") or next(iter(cat_map.values()))
-
-    rates = [r_val for rec in grp if (r_val := _to_float(rec.get("taux_acces_ens"))) is not None]
-    has_rates = bool(rates)
-    # Without a published access rate there is no admission data: 50.0 is only a column
-    # filler and the row is flagged so the search engine never reports it as a probability.
-    acceptance_rate = round(sum(rates) / len(rates), 1) if rates else 50.0
-    min_grade = _estimate_min_grade(grp, acceptance_rate)
-    geos = [g for rec in grp if (g := _parse_geo(rec.get("g_olocalisation_des_formations"))) and g[0] is not None]
-    g_lat = round(sum(g[0] for g in geos) / len(geos), 5) if geos else None
-    g_lon = round(sum(g[1] for g in geos) / len(geos), 5) if geos else None
-    tuition = _estimate_tuition(contrat, cat_code, bool(is_public))
-    website = next((str(rec.get("lien_form_psup")).strip() for rec in grp if rec.get("lien_form_psup")), "")
-
-    tracks = [f for f, _ in Counter(str(rec.get("fili") or "").strip() for rec in grp if rec.get("fili")).most_common(3)]
-    seats = sum(_to_int(rec.get("capa_fin")) or 0 for rec in grp)
-    sess = str(first.get("session") or "").strip()
-    dep_code = str(first.get("dep") or "").strip()
-    summary_en = f"{_PSUP_LABEL} {sess} · {len(grp)} program(s) ({', '.join(tracks)}) · {seats} seats · {city} ({dep_code})."
-    summary_fr = f"{_PSUP_LABEL} {sess} · {len(grp)} formation(s) ({', '.join(tracks)}) · {seats} places · {city} ({dep_code})."
-
+    meta = _compute_parcoursup_uni_metadata(uai, grp, cat_map)
     slug = f"psup-{uai.lower()}"
-    name_city_key = (_norm_text(inst_name), _norm_text(city))
+    name_city_key = (_norm_text(meta["inst_name"]), _norm_text(meta["city"]))
     uni_id = existing_by_slug.get(slug) or existing_fr_by_name_city.get(name_city_key)
     if uni_id is None:
         uni_id = register_index.find(
             {
-                "id": f"PSUP-{uai}", "country": "FR", "name": inst_name, "name_en": inst_name,
-                "name_fr": inst_name, "city": city, "lat": g_lat, "lon": g_lon, "acronyms": [],
-                "_foreign": True,
+                "id": f"PSUP-{uai}", "country": "FR", "name": meta["inst_name"],
+                "name_en": meta["inst_name"], "name_fr": meta["inst_name"], "city": meta["city"],
+                "lat": meta["g_lat"], "lon": meta["g_lon"], "acronyms": [], "_foreign": True,
             }
         )
 
     if uni_id is not None and update_universities:
-        conn.execute(
-            """
-            UPDATE universities
-            SET category_id = CASE WHEN slug LIKE 'psup-%' THEN ? ELSE category_id END,
-                is_public = CASE WHEN slug LIKE 'psup-%' OR sector_known = 0 THEN ? ELSE is_public END,
-                sector_known = 1,
-                acceptance_rate = CASE WHEN ? THEN ? ELSE acceptance_rate END,
-                min_grade = CASE WHEN ? THEN ? ELSE min_grade END,
-                has_admission_data = CASE WHEN ? THEN 1 ELSE has_admission_data END,
-                lat = COALESCE(lat, ?),
-                lon = COALESCE(lon, ?),
-                website = CASE WHEN website = '' THEN ? ELSE website END,
-                summary_en = CASE WHEN slug LIKE 'psup-%' OR summary_en = '' THEN ? ELSE summary_en END,
-                summary_fr = CASE WHEN slug LIKE 'psup-%' OR summary_fr = '' THEN ? ELSE summary_fr END
-            WHERE id = ?
-            """,
-            (
-                cat_id, is_public, int(has_rates), acceptance_rate, int(has_rates), min_grade,
-                int(has_rates), g_lat, g_lon, website, summary_en, summary_fr, uni_id,
-            ),
-        )
+        _update_parcoursup_uni_row(conn, uni_id, meta)
     elif uni_id is None:
-        cur = conn.execute(
-            """
-            INSERT INTO universities
-                (slug, name_en, name_fr, country_code, city, category_id,
-                 is_public, acceptance_rate, min_grade, tuition_annual_eur,
-                 website, summary_en, summary_fr, region, lat, lon, source, external_id,
-                 has_admission_data, tuition_is_estimate, sector_known, city_norm, search_text)
-            VALUES (?, ?, ?, 'FR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'parcoursup', ?, ?, 1, 1, ?, ?)
-            """,
-            (
-                slug, inst_name, inst_name, city, cat_id, is_public,
-                acceptance_rate, min_grade, tuition, website, summary_en, summary_fr,
-                str(first.get("region_etab_aff") or "").strip(), g_lat, g_lon, uai,
-                int(has_rates), fold(city), search_text_for(inst_name, city, first.get("region_etab_aff")),
-            ),
-        )
-        uni_id = int(cur.lastrowid)
+        uni_id = _insert_parcoursup_uni_row(conn, slug, meta)
         existing_by_slug[slug] = uni_id
         existing_fr_by_name_city[name_city_key] = uni_id
 
@@ -661,39 +705,35 @@ def _upsert_parcoursup_university(
             conn,
             uni_id,
             crit_defs,
-            _derive_parcoursup_criteria(grp, cat_code, bool(is_public), tuition, acceptance_rate),
+            _derive_parcoursup_criteria(grp, meta["cat_code"], bool(meta["is_public"]), meta["tuition"], meta["acceptance_rate"]),
         )
     return uni_id
 
 
 def _build_formation_tuple(idx: int, rec: dict[str, Any], uai_to_uni_id: dict[str, int]) -> Optional[tuple[str, tuple[Any, ...]]]:
-    uai = str(rec.get("cod_uai") or "").strip()
+    uai = _psup_str(rec, "cod_uai")
     if not uai:
         return None
-    aff = _formation_code(rec, idx)
-    sess = str(rec.get("session") or "").strip()
-    contrat = str(rec.get("contrat_etab") or "").strip()
-    select_form = str(rec.get("select_form") or "").strip()
+    sess = _psup_str(rec, "session")
+    contrat = _psup_str(rec, "contrat_etab")
+    select_form = _psup_str(rec, "select_form")
     lat, lon = _parse_geo(rec.get("g_olocalisation_des_formations"))
-    prog_name = str(
-        rec.get("lib_for_voe_ins") or rec.get("fil_lib_voe_acc") or rec.get("form_lib_voe_acc") or rec.get("fili") or ""
-    ).strip()
-    city_val = str(rec.get("ville_etab") or rec.get("dep_lib") or "").strip()
     return sess, (
-        aff, uai, sess, uai_to_uni_id.get(uai), str(rec.get("g_ea_lib_vx") or "").strip(),
-        contrat, 1 if contrat.lower() == "public" else 0, str(rec.get("fili") or "").strip(),
-        select_form, 0 if "non sélective" in select_form.lower() else 1, prog_name,
-        str(rec.get("lib_comp_voe_ins") or "").strip(), str(rec.get("form_lib_voe_acc") or "").strip(),
-        str(rec.get("detail_forma") or "").strip(), city_val, str(rec.get("dep") or "").strip(),
-        str(rec.get("dep_lib") or "").strip(), str(rec.get("region_etab_aff") or "").strip(),
-        str(rec.get("acad_mies") or "").strip(), lat, lon,
+        _formation_code(rec, idx), uai, sess, uai_to_uni_id.get(uai), _psup_str(rec, "g_ea_lib_vx"),
+        contrat, int(contrat.lower() == "public"), _psup_str(rec, "fili"),
+        select_form, int("non sélective" not in select_form.lower()),
+        _psup_str(rec, "lib_for_voe_ins", "fil_lib_voe_acc", "form_lib_voe_acc", "fili"),
+        _psup_str(rec, "lib_comp_voe_ins"), _psup_str(rec, "form_lib_voe_acc"),
+        _psup_str(rec, "detail_forma"), _psup_str(rec, "ville_etab", "dep_lib"), _psup_str(rec, "dep"),
+        _psup_str(rec, "dep_lib"), _psup_str(rec, "region_etab_aff"), _psup_str(rec, "acad_mies"),
+        lat, lon,
         _to_int(rec.get("capa_fin")), _to_int(rec.get("voe_tot")), _to_int(rec.get("prop_tot")),
         _to_int(rec.get("acc_tot")), _to_float(rec.get("taux_acces_ens")), _to_float(rec.get("pct_f")),
         _to_float(rec.get("pct_bours")), _to_float(rec.get("pct_neobac")), _to_float(rec.get("pct_sansmention")),
         _to_float(rec.get("pct_ab")), _to_float(rec.get("pct_b")), _to_float(rec.get("pct_tb")),
         _to_float(rec.get("pct_tbf")), _to_float(rec.get("part_acces_gen")), _to_float(rec.get("part_acces_tec")),
-        _to_float(rec.get("part_acces_pro")), str(rec.get("lien_form_psup") or "").strip(),
-        str(rec.get("etablissement_id_paysage") or "").strip(), json.dumps(rec, ensure_ascii=False),
+        _to_float(rec.get("part_acces_pro")), _psup_str(rec, "lien_form_psup"),
+        _psup_str(rec, "etablissement_id_paysage"), json.dumps(rec, ensure_ascii=False),
     )
 
 
@@ -884,6 +924,21 @@ def _ensure_institution_for_uai(
     return uni_id
 
 
+def _record_carto_uai_enrichment(
+    uai_enrich: dict[int, dict[str, Any]],
+    uni_id: int,
+    etab_url: str,
+    flags: tuple[int, int, int],
+) -> None:
+    has_int, has_app, has_amg = flags
+    info = uai_enrich.setdefault(uni_id, {"url": "", "internat": False, "app": False, "amg": False})
+    if not info["url"] and etab_url:
+        info["url"] = etab_url
+    info["internat"] = info["internat"] or bool(has_int)
+    info["app"] = info["app"] or bool(has_app)
+    info["amg"] = info["amg"] or bool(has_amg)
+
+
 def _build_carto_tuple(
     conn: sqlite3.Connection,
     idx: int,
@@ -893,39 +948,35 @@ def _build_carto_tuple(
     lookups: tuple[dict[str, int], dict[tuple[str, str], int], dict[str, int]],
     uai_enrich: dict[int, dict[str, Any]],
 ) -> Optional[tuple[Any, ...]]:
-    gta = str(rec.get("gta") or rec.get("code_formation") or f"row-{idx}").strip()
-    yr = str(rec.get("annee") or annee or "").strip()
+    gta = _psup_str(rec, "gta", "code_formation") or f"row-{idx}"
+    yr = _psup_str(rec, "annee") or (annee or "").strip()
     if not gta or not yr:
         return None
     by_slug, fr_by_name_city, cat_map = lookups
-    uai = str(rec.get("etab_uai") or "").strip()
-    name = str(rec.get("etab_nom") or uai).strip()
-    commune = str(rec.get("commune") or rec.get("departement") or "France").strip()
-    is_public = 1 if "public" in str(rec.get("tc") or "").lower() else 0
-    etab_url = str(rec.get("etab_url") or "").strip()
-    fiche_url = str(rec.get("fiche") or "").strip()
-    has_int, has_app, has_amg = int(bool(rec.get("int"))), int(bool(rec.get("app"))), int(bool(rec.get("amg")))
+    uai = _psup_str(rec, "etab_uai")
+    name = _psup_str(rec, "etab_nom") or uai
+    commune = _psup_str(rec, "commune", "departement") or "France"
+    is_public = int("public" in _psup_str(rec, "tc").lower())
+    etab_url = _psup_str(rec, "etab_url")
+    fiche_url = _psup_str(rec, "fiche")
+    flags = (int(bool(rec.get("int"))), int(bool(rec.get("app"))), int(bool(rec.get("amg"))))
     lat, lon = _parse_geo(rec.get("etab_gps"))
 
     uni_id = None
     if uai:
         base_cat = "public_university" if is_public else "private_university"
-        cat = "vocational_alternance" if has_app else base_cat
+        cat = "vocational_alternance" if flags[1] else base_cat
         uni_id = _ensure_institution_for_uai(
             conn, uai, name, commune, is_public, cat, etab_url or fiche_url,
             f"{_PSUP_LABEL} {yr} · {commune}", by_slug, fr_by_name_city, cat_map,
         )
         if yr == latest_year:
-            info = uai_enrich.setdefault(uni_id, {"url": "", "internat": False, "app": False, "amg": False})
-            info["url"] = info["url"] or etab_url
-            info["internat"] = info["internat"] or bool(has_int)
-            info["app"] = info["app"] or bool(has_app)
-            info["amg"] = info["amg"] or bool(has_amg)
+            _record_carto_uai_enrichment(uai_enrich, uni_id, etab_url, flags)
 
     return (
         gta, yr, uai, name, uni_id, commune,
-        str(rec.get("departement") or "").strip(), str(rec.get("region") or "").strip(),
-        etab_url, fiche_url, has_int, has_app, has_amg, lat, lon,
+        _psup_str(rec, "departement"), _psup_str(rec, "region"),
+        etab_url, fiche_url, flags[0], flags[1], flags[2], lat, lon,
         json.dumps(rec, ensure_ascii=False),
     )
 

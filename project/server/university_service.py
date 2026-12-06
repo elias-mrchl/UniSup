@@ -323,34 +323,51 @@ def _geolocate_university(
         conn.execute("UPDATE universities SET lat = ?, lon = ? WHERE id = ?", (coords[0], coords[1], uni_id))
 
 
+def _validate_university_create_inputs(
+    conn: sqlite3.Connection,
+    payload: Mapping[str, Any],
+    lang: str,
+) -> tuple[Optional[dict[str, Any]], Optional[tuple[int, dict[str, Any]]]]:
+    slug = str(payload.get("slug", "")).strip().lower()
+    name_en = str(payload.get("name_en", "")).strip()
+    name_fr = str(payload.get("name_fr") or name_en).strip()
+    country_code = normalize_country(payload.get("country_code", ""))
+    city = str(payload.get("city", "")).strip()
+    website = str(payload.get("website", "")).strip()
+
+    if not _SLUG_RE.fullmatch(slug) or not name_en or not country_code or not city:
+        return None, (400, {"error": msg("invalid_university", lang)})
+    if len(name_en) > 200 or len(name_fr) > 200 or len(city) > 120:
+        return None, (400, {"error": msg("bad_request", lang)})
+
+    int_cat_id, cat_err = _resolve_category_id(conn, payload, lang)
+    if cat_err or int_cat_id is None:
+        return None, cat_err or (400, {"error": msg("bad_request", lang)})
+
+    metrics, num_err = _parse_university_numbers(payload, lang)
+    if len(website) > 500 or not _is_valid_http_url(website):
+        return None, (400, {"error": msg("bad_request", lang)})
+    if num_err or metrics is None:
+        return None, num_err or (400, {"error": msg("bad_request", lang)})
+
+    return {
+        "slug": slug, "name_en": name_en, "name_fr": name_fr,
+        "country_code": country_code, "city": city, "int_cat_id": int_cat_id,
+        "website": website, "metrics": metrics,
+    }, None
+
+
 def create_university(
     conn: sqlite3.Connection,
     payload: Mapping[str, Any],
     lang: str,
 ) -> tuple[int, dict[str, Any]]:
     """Insert a university and optional dynamic criteria values into SQLite."""
-    slug = str(payload.get("slug", "")).strip().lower()
-    name_en = str(payload.get("name_en", "")).strip()
-    name_fr = str(payload.get("name_fr") or name_en).strip()
-    country_code = normalize_country(payload.get("country_code", ""))
-    city = str(payload.get("city", "")).strip()
+    parsed, err = _validate_university_create_inputs(conn, payload, lang)
+    if err or parsed is None:
+        return err or (400, {"error": msg("bad_request", lang)})
 
-    if not _SLUG_RE.fullmatch(slug) or not name_en or not country_code or not city:
-        return 400, {"error": msg("invalid_university", lang)}
-    if len(name_en) > 200 or len(name_fr) > 200 or len(city) > 120:
-        return 400, {"error": msg("bad_request", lang)}
-
-    int_cat_id, cat_err = _resolve_category_id(conn, payload, lang)
-    if cat_err or int_cat_id is None:
-        return cat_err or (400, {"error": msg("bad_request", lang)})
-
-    website = str(payload.get("website", "")).strip()
-    metrics, num_err = _parse_university_numbers(payload, lang)
-    if len(website) > 500 or not _is_valid_http_url(website):
-        return 400, {"error": msg("bad_request", lang)}
-    if num_err or metrics is None:
-        return num_err or (400, {"error": msg("bad_request", lang)})
-
+    city = parsed["city"]
     try:
         cur = conn.execute(
             """
@@ -361,13 +378,14 @@ def create_university(
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'curated')
             """,
             (
-                slug, name_en, name_fr, country_code, city, int_cat_id,
+                parsed["slug"], parsed["name_en"], parsed["name_fr"], parsed["country_code"],
+                city, parsed["int_cat_id"],
                 1 if _as_bool(payload.get("is_public", True)) else 0,
-                *metrics, website,
+                *parsed["metrics"], parsed["website"],
                 str(payload.get("summary_en", ""))[:2000],
                 str(payload.get("summary_fr", ""))[:2000],
                 fold(city),
-                search_text_for(name_en, name_fr, city, payload.get("region", "")),
+                search_text_for(parsed["name_en"], parsed["name_fr"], city, payload.get("region", "")),
                 str(payload.get("region", "")).strip()[:120],
             ),
         )
@@ -375,7 +393,7 @@ def create_university(
         return 400, {"error": msg("bad_request", lang)}
 
     uni_id = int(cur.lastrowid)
-    _geolocate_university(conn, uni_id, payload, city, country_code)
+    _geolocate_university(conn, uni_id, payload, city, parsed["country_code"])
     crit_values = payload.get("criteria_values")
     if isinstance(crit_values, dict):
         if (crit_err := _insert_university_criteria_values(conn, uni_id, crit_values, lang)) is not None:
