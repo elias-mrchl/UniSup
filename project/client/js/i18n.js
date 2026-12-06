@@ -1,4 +1,4 @@
-globalThis.UNISUP_EU_LANGS = JSON.parse(String.raw`[
+globalThis.UNISUP_EU_LANGS = JSON.parse(`[
   {
     "code": "en",
     "label": "EN · English"
