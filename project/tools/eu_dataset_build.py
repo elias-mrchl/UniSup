@@ -760,7 +760,7 @@ def apply_eter(
 # In the UK, "academy" and "college" mostly mean secondary schools and
 # further-education colleges. Keep the official higher-education providers
 # (ETER) and the universities.
-_GB_CAMPUS = re.compile(r",.*\bcampus\b|\bcampus\s*$")
+_GB_CAMPUS = re.compile(r"(?:,.*\bcampus\b)|(?:\bcampus\s*$)")
 
 
 def keep_gb(rec: dict[str, Any]) -> bool:
