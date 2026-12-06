@@ -453,11 +453,25 @@ def _derive_parcoursup_criteria(
     salary, emp_rate, intern_s, alumni_s, further_pct, align = _CAREER_DEFAULTS.get(
         cat_code, (32000.0, 84.0, 7.0, 6.0, 70.0, "balanced")
     )
-    return _assemble_parcoursup_criteria_dict(
-        grp, cat_code, is_public, tuition, acceptance_rate,
-        selective_count, city_vibe, living_mo, transit, part_time, social,
-        avg_class, avg_bours, salary, emp_rate, intern_s, alumni_s, further_pct, align,
-    )
+    stats = {
+        "tuition": tuition,
+        "acceptance_rate": acceptance_rate,
+        "selective_count": selective_count,
+        "city_vibe": city_vibe,
+        "living_mo": living_mo,
+        "transit": transit,
+        "part_time": part_time,
+        "social": social,
+        "avg_class": avg_class,
+        "avg_bours": avg_bours,
+        "salary": salary,
+        "emp_rate": emp_rate,
+        "intern_s": intern_s,
+        "alumni_s": alumni_s,
+        "further_pct": further_pct,
+        "align": align,
+    }
+    return _assemble_parcoursup_criteria_dict(grp, cat_code, is_public, stats)
 
 
 def _faculty_ratio_score(avg_class: float) -> float:
@@ -505,43 +519,30 @@ def _assemble_parcoursup_criteria_dict(
     grp: list[dict[str, Any]],
     cat_code: str,
     is_public: bool,
-    tuition: float,
-    acceptance_rate: float,
-    selective_count: int,
-    city_vibe: str,
-    living_mo: float,
-    transit: float,
-    part_time: float,
-    social: float,
-    avg_class: float,
-    avg_bours: float,
-    salary: float,
-    emp_rate: float,
-    intern_s: float,
-    alumni_s: float,
-    further_pct: float,
-    align: str,
+    stats: dict[str, Any],
 ) -> dict[str, Any]:
     hands_on = cat_code in ("engineering_school", "applied_sciences", "vocational_alternance", "art_conservatory")
     is_uni_like = cat_code in ("public_university", "private_university", "engineering_school", "business_school", "grande_ecole", "medical_health")
+    tuition = stats["tuition"]
+    living_mo = stats["living_mo"]
 
     return {
         "tuition_annual_eur": tuition,
         "total_annual_budget_eur": round(tuition + living_mo * 10.0, 0),
         "local_cost_of_living_eur": living_mo,
         "parents_income_aid_threshold_eur": 38000.0 if is_public else 25000.0,
-        "merit_scholarships_available": is_public or avg_bours >= 15.0,
+        "merit_scholarships_available": is_public or stats["avg_bours"] >= 15.0,
         "emergency_hardship_funds": is_public,
-        "part_time_work_availability": part_time,
+        "part_time_work_availability": stats["part_time"],
         "alternance_available": any(_has_alternance(rec) for rec in grp),
-        "wanted_salary_start_eur": salary,
-        "graduate_employment_rate_pct": emp_rate,
-        "mandatory_internships_score": intern_s,
-        "alumni_network_score": alumni_s,
+        "wanted_salary_start_eur": stats["salary"],
+        "graduate_employment_rate_pct": stats["emp_rate"],
+        "mandatory_internships_score": stats["intern_s"],
+        "alumni_network_score": stats["alumni_s"],
         "on_campus_recruiting_score": 8.0 if cat_code in ("engineering_school", "business_school", "grande_ecole") else 6.0,
         "entrepreneurship_support_score": 8.0 if cat_code in ("engineering_school", "business_school") else 5.0,
-        "further_study_pathway_pct": further_pct,
-        "industry_alignment_type": align,
+        "further_study_pathway_pct": stats["further_pct"],
+        "industry_alignment_type": stats["align"],
         "curriculum_elective_flexibility": 8.0 if cat_code in ("public_university", "private_university") else 6.0,
         "teaching_style": "hands_on_project" if hands_on else "theoretical_lecture",
         "assessment_method": "continuous_projects" if hands_on else "mixed",
@@ -554,9 +555,12 @@ def _assemble_parcoursup_criteria_dict(
         "mandatory_study_abroad": cat_code == "business_school",
         "international_student_ratio_pct": 18.0 if is_uni_like else 6.0,
         "language_learning_support": is_uni_like,
-        "acceptance_rate_pct": acceptance_rate,
-        "entry_requirement_type": "grades_only" if selective_count * 2 >= len(grp) else "open_admission",
-        **_campus_and_life_criteria(cat_code, is_public, is_uni_like, city_vibe, transit, social, avg_class),
+        "acceptance_rate_pct": stats["acceptance_rate"],
+        "entry_requirement_type": "grades_only" if stats["selective_count"] * 2 >= len(grp) else "open_admission",
+        **_campus_and_life_criteria(
+            cat_code, is_public, is_uni_like, stats["city_vibe"],
+            stats["transit"], stats["social"], stats["avg_class"],
+        ),
     }
 
 
