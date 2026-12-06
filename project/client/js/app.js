@@ -4555,6 +4555,26 @@
     ]);
   }
 
+  function buildLookupBody(f) {
+    return {
+      limit: 1000,
+      query: "",
+      country_codes: f.country ? [f.country] : [],
+      target_cities: f.city ? [f.city] : [],
+      // The lookup is about the city typed here, not the student's home town
+      home_city: "",
+      home_country: f.country || "",
+      max_distance_km: f.city ? f.radius : null,
+      distance_importance: f.city ? 2 : 0,
+      fields: f.field ? [f.field] : [],
+      fields_importance: f.field ? 3 : 0,
+      min_field_fit: f.field ? LOOKUP_MIN_FIELD_FIT : null,
+      max_budget_eur: f.budget,
+      is_public: f.sector === "public" ? true : f.sector === "private" ? false : null,
+      preferences: [],
+    };
+  }
+
   function renderLookup(root, header) {
     const fr = api.getLang() === "fr";
     const tr = (en, frText) => (fr ? frText : en);
@@ -4647,26 +4667,6 @@
       };
     }
 
-    function buildBody(f) {
-      return {
-        limit: 1000,
-        query: "",
-        country_codes: f.country ? [f.country] : [],
-        target_cities: f.city ? [f.city] : [],
-        // The lookup is about the city typed here, not the student's home town
-        home_city: "",
-        home_country: f.country || "",
-        max_distance_km: f.city ? f.radius : null,
-        distance_importance: f.city ? 2 : 0,
-        fields: f.field ? [f.field] : [],
-        fields_importance: f.field ? 3 : 0,
-        min_field_fit: f.field ? LOOKUP_MIN_FIELD_FIT : null,
-        max_budget_eur: f.budget,
-        is_public: f.sector === "public" ? true : f.sector === "private" ? false : null,
-        preferences: [],
-      };
-    }
-
     function wideningSteps(f) {
       const steps = [];
       if (f.city && f.radius < 50) {
@@ -4722,7 +4722,7 @@
       try {
         // The search itself is fast; the short staged wait lets the steps read as a sequence.
         const [out] = await Promise.all([
-          searchNeverEmpty(buildBody(f), wideningSteps(f)),
+          searchNeverEmpty(buildLookupBody(f), wideningSteps(f)),
           new Promise((resolve) => setTimeout(resolve, LOADING_MIN_MS)),
         ]);
         if (mySeq !== seq) return;

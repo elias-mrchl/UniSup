@@ -108,6 +108,14 @@
     tracked.forEach((el, i) => applyState(el, states[i]));
   }
 
+  function onScroll() {
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => {
+      scrollRaf = 0;
+      syncScrollEdges();
+    });
+  }
+
   function observe(root) {
     destroy();
     const docEl = document.documentElement;
@@ -137,14 +145,6 @@
 
     const vh = window.innerHeight || 800;
     tracked.forEach((el) => setInitialState(el, vh));
-
-    function onScroll() {
-      if (scrollRaf) return;
-      scrollRaf = requestAnimationFrame(() => {
-        scrollRaf = 0;
-        syncScrollEdges();
-      });
-    }
 
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll, { passive: true });

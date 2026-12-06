@@ -461,6 +461,10 @@
 
   // ---- messaging ----------------------------------------------------------------------------
 
+  function nearBottom(node) {
+    return node.scrollHeight - node.scrollTop - node.clientHeight < 80;
+  }
+
   async function renderMessages(root) {
     if (!requireRole(root, () => isSchool() || isStudent())) return;
 
@@ -561,10 +565,6 @@
         text: `← ${t("msg_back")}`,
         onClick: () => selectThread(null),
       });
-    }
-
-    function nearBottom(node) {
-      return node.scrollHeight - node.scrollTop - node.clientHeight < 80;
     }
 
     // quiet = background refresh of the thread already on screen: only the messages change,
