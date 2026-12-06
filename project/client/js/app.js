@@ -775,7 +775,7 @@
       a.style.setProperty("--i", String(i + 1));
     });
     setPageInert(true);
-    void drawer.offsetWidth;
+    drawer.getBoundingClientRect();
     drawer.classList.add("open");
     scrim.classList.add("open");
     document.getElementById("drawer-close-btn")?.focus();
