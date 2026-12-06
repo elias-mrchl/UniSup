@@ -19,7 +19,7 @@ window.UniSupTheme = (function () {
     const safe = normalize(mode);
     currentTheme = safe;
     if (typeof document !== "undefined" && document.documentElement) {
-      document.documentElement.setAttribute("data-theme", safe);
+      document.documentElement.dataset.theme = safe;
       document.documentElement.style.colorScheme = safe;
     }
     return safe;

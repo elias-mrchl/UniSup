@@ -33,7 +33,7 @@ function updateAccountLink() {
   const avatar = document.getElementById("account-avatar");
   const user = store.user;
   if (user) {
-    label.removeAttribute("data-i18n");
+    delete label.dataset.i18n;
     label.textContent = user.full_name?.split(" ")[0] || t("nav.account");
     avatar.textContent = initials(user.full_name || user.email);
     avatar.hidden = false;

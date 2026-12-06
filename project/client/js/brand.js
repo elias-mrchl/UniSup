@@ -4,7 +4,7 @@
   const root = document.documentElement;
 
   function isOff() {
-    return root.getAttribute("data-motion") === "off";
+    return root.dataset.motion === "off";
   }
 
   function label() {
@@ -22,10 +22,10 @@
     button.textContent = label();
     button.addEventListener("click", () => {
       if (isOff()) {
-        root.removeAttribute("data-motion");
+        delete root.dataset.motion;
         try { localStorage.setItem(KEY, "on"); } catch (_) { /* storage blocked */ }
       } else {
-        root.setAttribute("data-motion", "off");
+        root.dataset.motion = "off";
         try { localStorage.setItem(KEY, "off"); } catch (_) { /* storage blocked */ }
       }
       button.setAttribute("aria-pressed", String(!isOff()));

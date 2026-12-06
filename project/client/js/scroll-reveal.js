@@ -7,7 +7,7 @@
   let cleanupFns = [];
 
   function prefersReducedMotion() {
-    if (document.documentElement.getAttribute("data-motion") === "off") return true;
+    if (document.documentElement.dataset.motion === "off") return true;
     return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
 
@@ -33,7 +33,7 @@
 
     let idx = 0;
     candidates.forEach((el) => {
-      if (el.hasAttribute("data-reveal")) return;
+      if (el.dataset.reveal !== undefined) return;
       if (el.closest(".ob-card, .explore-map-wrap, .tutor-float, .modal-box")) return;
       if (el.querySelector("#explore-map, .explore-map, table.results-table")) return;
       if (el.offsetHeight > vh * 0.88) return;
@@ -47,8 +47,8 @@
       const dir = el.classList.contains("panel") || el.classList.contains("school-card")
         ? (idx % 2 === 0 ? "left" : "right")
         : "up";
-      el.setAttribute("data-reveal", dir);
-      el.setAttribute("data-reveal-delay", String(idx % 3));
+      el.dataset.reveal = dir;
+      el.dataset.revealDelay = String(idx % 3);
       idx += 1;
     });
   }
@@ -123,8 +123,8 @@
     tagSubpageElements(scope);
 
     const footerInner = document.querySelector(".site-footer .footer-inner");
-    if (footerInner && !footerInner.hasAttribute("data-reveal")) {
-      footerInner.setAttribute("data-reveal", "up");
+    if (footerInner && footerInner.dataset.reveal === undefined) {
+      footerInner.dataset.reveal = "up";
     }
 
     heroEl = scope.querySelector(".hero");

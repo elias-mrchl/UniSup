@@ -122,8 +122,8 @@
   }
 
   function syncWishlistButtonState(btn) {
-    const uid = Number(btn.getAttribute("data-wishlist-btn"));
-    const name = btn.getAttribute("data-uni-name") || "";
+    const uid = Number(btn.dataset.wishlistBtn);
+    const name = btn.dataset.uniName || "";
     const saved = state.wishlistIds.has(uid);
     const fr = api.getLang() === "fr";
     const label = wishlistActionLabel(name, saved);
@@ -680,7 +680,7 @@
   function syncThemeControls(mode) {
     const active = mode || (window.UniSupTheme ? window.UniSupTheme.getTheme() : "light");
     document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
-      const isSelected = btn.getAttribute("data-theme-choice") === active;
+      const isSelected = btn.dataset.themeChoice === active;
       btn.classList.toggle("active", isSelected);
       btn.setAttribute("aria-pressed", String(isSelected));
     });
@@ -693,7 +693,7 @@
 
   function syncHeaderNavLinks(path) {
     document.querySelectorAll(".nav-link, .drawer-link").forEach((a) => {
-      const active = a.getAttribute("data-route") === path;
+      const active = a.dataset.route === path;
       a.classList.toggle("active", active);
       if (active) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
@@ -737,12 +737,12 @@
     if (dOnb && dOnbLbl) {
       // Shown to visitors and to students who skipped the questions at sign-up; once answers are
       // saved, they are edited from the results page instead.
-      dOnbLbl.setAttribute("data-i18n", "drawer_onboarding");
+      dOnbLbl.dataset.i18n = "drawer_onboarding";
       dOnb.hidden = signedIn && hasSavedOnboardingAnswers(state.user);
     }
 
     document.querySelectorAll("[data-i18n]").forEach((node) => {
-      node.textContent = t(node.getAttribute("data-i18n"));
+      node.textContent = t(node.dataset.i18n);
     });
 
     const isAdmin = Boolean(state.user && state.user.role === "admin");
@@ -6079,7 +6079,7 @@
       a.addEventListener("click", (e) => {
         e.preventDefault();
         closeDrawer();
-        const route = a.getAttribute("data-route");
+        const route = a.dataset.route;
         if (route === "/onboarding") resetOnboarding();
         navigate(route);
       });
@@ -6111,9 +6111,9 @@
   function bindGlobalThemeButtons() {
     document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const mode = btn.getAttribute("data-theme-choice");
+        const mode = btn.dataset.themeChoice;
         if (window.UniSupTheme) window.UniSupTheme.setTheme(mode);
-        else document.documentElement.setAttribute("data-theme", mode);
+        else document.documentElement.dataset.theme = mode;
         syncThemeControls(mode);
       });
     });

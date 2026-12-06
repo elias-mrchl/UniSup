@@ -20,9 +20,9 @@
     (function () {
       try {
         var savedTheme = localStorage.getItem("unisup_theme") === "light" ? "light" : "dark";
-        document.documentElement.setAttribute("data-theme", savedTheme);
+        document.documentElement.dataset.theme = savedTheme;
         document.documentElement.style.colorScheme = savedTheme;
-        if (localStorage.getItem("unisup_motion") === "off") document.documentElement.setAttribute("data-motion", "off");
+        if (localStorage.getItem("unisup_motion") === "off") document.documentElement.dataset.motion = "off";
       } catch (e) {}
       // Hidden until the app has rendered once (app.js removes it). Safety net if a script fails:
       // show the page anyway 2.5 s after everything has loaded.
