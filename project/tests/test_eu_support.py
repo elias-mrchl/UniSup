@@ -207,27 +207,28 @@ class ParcoursupCoverageTest(unittest.TestCase):
         self.assertGreaterEqual(fit(self._school("private_university", name="EPITECH - Campus de Lille"), ["cs_ai"], {"x"}), bar)
 
     def test_schools_are_placed_where_their_programmes_are(self) -> None:
-        conn = sqlite3.connect(":memory:")
-        conn.executescript(
-            """
-            CREATE TABLE universities (id INTEGER PRIMARY KEY, city TEXT, lat REAL, lon REAL);
-            CREATE TABLE parcoursup_formations (university_id INTEGER, city TEXT, lat REAL, lon REAL, session TEXT);
-            -- 1: no coordinates; 2: geocoded to the wrong Saint-Denis; 3: already right
-            INSERT INTO universities VALUES (1, 'Lyon 2e Arrondissement', NULL, NULL),
-                                            (2, 'Saint-Denis', 48.936, 2.354),
-                                            (3, 'Paris', 48.853, 2.349);
-            INSERT INTO parcoursup_formations VALUES
-                (1, 'Lyon 2e Arrondissement', 45.765, 4.837, '2025'),
-                (2, 'Saint-Denis', -20.902, 55.485, '2025'),
-                (2, 'Saint-Denis', 48.9, 2.3, '2019'),
-                (3, 'Paris', 48.85, 2.35, '2025'), (3, 'Marseille', 43.3, 5.4, '2025');
-            """
-        )
-        self.assertEqual(eu_registry.coordinates_from_parcoursup(conn), 2)
-        rows = {r[0]: (r[1], r[2]) for r in conn.execute("SELECT id, lat, lon FROM universities")}
-        self.assertEqual(rows[1], (45.765, 4.837))
-        self.assertEqual(rows[2], (-20.902, 55.485))
-        self.assertEqual(rows[3], (48.853, 2.349))
+        with sqlite3.connect(":memory:") as conn:
+            conn.executescript(
+                """
+                CREATE TABLE universities (id INTEGER PRIMARY KEY, city TEXT, lat REAL, lon REAL);
+                CREATE TABLE parcoursup_formations (university_id INTEGER, city TEXT, lat REAL, lon REAL, session TEXT);
+                -- 1: no coordinates; 2: geocoded to the wrong Saint-Denis; 3: already right
+                INSERT INTO universities VALUES (1, 'Lyon 2e Arrondissement', NULL, NULL),
+                                                (2, 'Saint-Denis', 48.936, 2.354),
+                                                (3, 'Paris', 48.853, 2.349);
+                INSERT INTO parcoursup_formations VALUES
+                    (1, 'Lyon 2e Arrondissement', 45.765, 4.837, '2025'),
+                    (2, 'Saint-Denis', -20.902, 55.485, '2025'),
+                    (2, 'Saint-Denis', 48.9, 2.3, '2019'),
+                    (3, 'Paris', 48.85, 2.35, '2025'), (3, 'Marseille', 43.3, 5.4, '2025');
+                """
+            )
+            self.assertEqual(eu_registry.coordinates_from_parcoursup(conn), 2)
+            rows = {r[0]: (r[1], r[2]) for r in conn.execute("SELECT id, lat, lon FROM universities")}
+            self.assertEqual(rows[1], (45.765, 4.837))
+            self.assertEqual(rows[2], (-20.902, 55.485))
+            self.assertEqual(rows[3], (48.853, 2.349))
+        conn.close()
 
 
 class GazetteerTest(unittest.TestCase):

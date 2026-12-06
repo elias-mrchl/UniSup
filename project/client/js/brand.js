@@ -23,10 +23,10 @@
     button.addEventListener("click", () => {
       if (isOff()) {
         root.removeAttribute("data-motion");
-        localStorage.setItem(KEY, "on");
+        try { localStorage.setItem(KEY, "on"); } catch (_) { /* storage blocked */ }
       } else {
         root.setAttribute("data-motion", "off");
-        localStorage.setItem(KEY, "off");
+        try { localStorage.setItem(KEY, "off"); } catch (_) { /* storage blocked */ }
       }
       button.setAttribute("aria-pressed", String(!isOff()));
       button.textContent = label();
@@ -69,9 +69,19 @@
     splitTitle();
   }
 
+  let mountQueued = false;
+  function scheduleMountAll() {
+    if (mountQueued) return;
+    mountQueued = true;
+    requestAnimationFrame(() => {
+      mountQueued = false;
+      mountAll();
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     mountAll();
-    new MutationObserver(mountAll).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(scheduleMountAll).observe(document.body, { childList: true, subtree: true });
   });
   if (document.readyState !== "loading") mountAll();
 })();

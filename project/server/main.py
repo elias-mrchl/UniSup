@@ -31,6 +31,23 @@ from .textnorm import fold
 
 
 MAX_JSON_BODY_BYTES = 1_048_576
+_HTML_CSP = (
+    "default-src 'self'; "
+    "script-src 'self' 'sha256-TTVT59N0A1LP/lxV1rxh8dJjcvcergyr/Z3rgjzfR/M=' https://unpkg.com; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; "
+    "font-src 'self' https://fonts.gstatic.com; "
+    "img-src 'self' data: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://unpkg.com; "
+    "frame-src https://www.youtube-nocookie.com; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "frame-ancestors 'none'; "
+    "form-action 'self'"
+)
+
+
+class _UniSupHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
 
 
 class UniSupRequestHandler(BaseHTTPRequestHandler):
@@ -42,19 +59,47 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         return
 
-    def _send_security_headers(self) -> None:
+    def _send_security_headers(self, *, is_html: bool = False, is_api: bool = False) -> None:
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header("Permissions-Policy", "camera=(), geolocation=(), microphone=()")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        if is_html:
+            self.send_header("Content-Security-Policy", _HTML_CSP)
+            self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+        if is_api:
+            self.send_header("Cache-Control", "no-store")
+
+    def _allowed_cors_origin(self) -> Optional[str]:
+        origin = (self.headers.get("Origin") or "").strip()
+        if not origin:
+            return None
+        if config.CORS_ORIGIN:
+            allowed = {o.strip() for o in config.CORS_ORIGIN.split(",") if o.strip()}
+            if "*" in allowed or origin in allowed:
+                return origin
+            return None
+        host = (self.headers.get("Host") or "").strip()
+        if host and origin in (f"http://{host}", f"https://{host}"):
+            return origin
+        return None
+
+    def _send_cors_headers(self) -> None:
+        allowed_origin = self._allowed_cors_origin()
+        if allowed_origin:
+            self.send_header("Access-Control-Allow-Origin", allowed_origin)
+            self.send_header("Vary", "Origin")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, Accept-Language")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 
     def _send_json(self, status: int, payload: Any) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-        self._send_security_headers()
+        self._send_cors_headers()
+        self._send_security_headers(is_api=True)
         self.end_headers()
         self.wfile.write(body)
 
@@ -64,10 +109,10 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
             length = int(raw_len)
         except ValueError:
             return None
-        if length <= 0:
-            return {}
-        if length > MAX_JSON_BODY_BYTES:
+        if length < 0 or length > MAX_JSON_BODY_BYTES:
             return None
+        if length == 0:
+            return {}
         raw = self.rfile.read(length)
         try:
             data = json.loads(raw.decode("utf-8"))
@@ -91,7 +136,7 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
-        self._send_security_headers()
+        self._send_security_headers(is_html=(mime == "text/html"))
         self.end_headers()
         self.wfile.write(data)
 
@@ -135,9 +180,7 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
         # CORS pre-flight: a 204 must not carry a body (it corrupts HTTP/1.1 keep-alive).
         self.send_response(204)
         self.send_header("Content-Length", "0")
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, Accept-Language")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+        self._send_cors_headers()
         self.send_header("Access-Control-Max-Age", "600")
         self._send_security_headers()
         self.end_headers()
@@ -236,15 +279,6 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
                     200,
                     {"universities": unis, "total_count": total, "limit": limit, "offset": offset},
                 )
-                return
-
-            if path.startswith("/api/wishlist/"):
-                raw_id = path.removeprefix("/api/wishlist/").strip("/")
-                if not raw_id.isdigit():
-                    self._send_json(404, {"error": msg("not_found", lang)})
-                    return
-                status, body = wishlist_service.remove_from_wishlist(conn, int(user["id"]), int(raw_id), lang)
-                self._send_json(status, body)
                 return
 
             if path.startswith("/api/universities/"):
@@ -357,8 +391,8 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
                         q=query.get("q", [None])[0],
                         country_code=query.get("country_code", [None])[0],
                     )
-                except requests.RequestException as exc:
-                    self._send_json(502, {"error": str(exc)})
+                except requests.RequestException:
+                    self._send_json(502, {"error": "Upstream request failed"})
                     return
                 self._send_json(200, data)
                 return
@@ -623,7 +657,7 @@ def create_server(
         pass
 
     BoundHandler.db_path = db_path
-    return ThreadingHTTPServer((host, port), BoundHandler)
+    return _UniSupHTTPServer((host, port), BoundHandler)
 
 
 def main() -> None:

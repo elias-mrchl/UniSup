@@ -77,7 +77,24 @@
 
   // ---- demo account ----
   const isDemoUser = () => Boolean(state.user && String(state.user.email || "").endsWith(DEMO_DOMAIN));
-  const randomId = () => Math.random().toString(36).slice(2, 10);
+  function randomId(length = 12) {
+    const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+    const bytes = new Uint32Array(length);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+  }
+
+  function exitDemo() {
+    state.demo = null;
+    try {
+      const prev = sessionStorage.getItem(PREV_TOKEN_KEY);
+      if (prev) {
+        sessionStorage.removeItem(PREV_TOKEN_KEY);
+        api.setToken(prev);
+        app.refreshSession();
+      }
+    } catch (_) { /* storage blocked */ }
+  }
 
   async function signIn(creds) {
     const res = await api.request("/api/auth/login", { method: "POST", body: JSON.stringify(creds) });
@@ -94,14 +111,14 @@
     } catch (_) { /* storage blocked */ }
 
     let creds = null;
-    try { creds = JSON.parse(localStorage.getItem(CREDS_KEY) || "null"); } catch (_) { creds = null; }
+    try { creds = JSON.parse(sessionStorage.getItem(CREDS_KEY) || "null"); } catch (_) { creds = null; }
     if (creds && creds.email && creds.password) {
       try {
         if (await signIn(creds)) return;
       } catch (_) { /* account gone (fresh database): make a new one */ }
     }
 
-    creds = { email: `demo-${randomId()}${DEMO_DOMAIN}`, password: `demo-${randomId()}${randomId()}` };
+    creds = { email: `demo-${randomId(10)}${DEMO_DOMAIN}`, password: `demo-${randomId(16)}` };
     const res = await api.request("/api/auth/register", {
       method: "POST",
       body: JSON.stringify({
@@ -113,7 +130,7 @@
       }),
     });
     api.setToken(res.token);
-    try { localStorage.setItem(CREDS_KEY, JSON.stringify(creds)); } catch (_) { /* storage blocked */ }
+    try { sessionStorage.setItem(CREDS_KEY, JSON.stringify(creds)); } catch (_) { /* storage blocked */ }
     await app.refreshSession();
   }
 
@@ -273,7 +290,7 @@
     const map = { "/onboarding": "onboarding", "/explore": "explore", "/lookup": "explore", "/tutor": "tutor", "/account": "account" };
     const target = map[clean];
     if (!target) {
-      state.demo = null;
+      exitDemo();
       return false;
     }
     goTo(target === "onboarding" && state.onboarding.done ? "matches" : target);
@@ -282,7 +299,7 @@
 
   // Back/forward out of /dev/demo ends the demo mode (registered before app.js's own listener)
   window.addEventListener("popstate", () => {
-    if (window.location.pathname !== ROUTE) state.demo = null;
+    if (window.location.pathname !== ROUTE) exitDemo();
   });
 
   // Arrow keys move between steps while presenting, unless typing or a dialog is open

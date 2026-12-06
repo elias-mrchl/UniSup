@@ -786,11 +786,13 @@ def _build_c_prefs(
         if not isinstance(p, Mapping):
             continue
         try:
-            cdef = (
-                defs_by_id.get(int(p["criterion_id"]))
-                if p.get("criterion_id") is not None
-                else defs_by_code.get(str(p.get("code", "")))
-            )
+            raw_cid = p.get("criterion_id")
+            if raw_cid is not None:
+                if isinstance(raw_cid, bool):
+                    continue
+                cdef = defs_by_id.get(int(raw_cid))
+            else:
+                cdef = defs_by_code.get(str(p.get("code", "")))
             if not cdef:
                 continue
             built = _build_single_c_pref(p, cdef, enum_cache.get(int(cdef["id"]), []))
@@ -934,7 +936,7 @@ def _format_result(
         "lon": u["lon"],
         "category_id": u["category_id"],
         "category_code": u["category_code"],
-        "category_name": u[f"cat_{lang}"] if f"cat_{lang}" in u.keys() and u[f"cat_{lang}"] else u["cat_en"],
+        "category_name": pick_localized(u, "cat", lang),
         "is_public": bool(u["is_public"]) if u["sector_known"] else None,
         "sector_known": bool(u["sector_known"]),
         "acceptance_rate": u["acceptance_rate"] if has_admission else None,
@@ -967,7 +969,7 @@ def _string_list(payload: Mapping[str, Any], key: str) -> Optional[list[str]]:
         return []
     if not isinstance(raw, list) or len(raw) > 50:
         return None
-    return [str(x).strip() for x in raw if str(x).strip()]
+    return [str(x).strip()[:120] for x in raw if str(x).strip()]
 
 
 def run_c_search(
@@ -1003,7 +1005,12 @@ def run_c_search(
         target_cities.append(prefer_city)  # legacy parameter: same meaning as a target town
 
     raw_cat_ids = payload.get("category_ids")
-    cat_ids = [int(x) for x in raw_cat_ids if str(x).isdigit()] if isinstance(raw_cat_ids, list) else []
+    cat_ids: list[int] = []
+    if isinstance(raw_cat_ids, list):
+        for x in raw_cat_ids[:50]:
+            parsed_cid = _parse_int_range(x, 0, _C_INT_MAX)
+            if parsed_cid is not None:
+                cat_ids.append(parsed_cid)
     if c_category_id >= 0:
         cat_ids = [c_category_id]
     country_codes: list[str] = []
@@ -1053,11 +1060,11 @@ def run_c_search(
 
     # ---- candidates ----------------------------------------------------------------
     raw_uni_ids = payload.get("university_ids")
-    uni_ids = (
-        [x for x in raw_uni_ids[:200] if isinstance(x, int) and not isinstance(x, bool)]
-        if isinstance(raw_uni_ids, list)
-        else []
-    )
+    uni_ids: list[int] = []
+    if isinstance(raw_uni_ids, list):
+        for x in raw_uni_ids[:200]:
+            if isinstance(x, int) and not isinstance(x, bool) and 1 <= x <= _C_INT_MAX:
+                uni_ids.append(x)
     uni_rows = _fetch_candidates(conn, str(payload.get("query", "")).strip(), cat_ids, country_codes, uni_ids)
     considered = len(uni_rows)
     notes: list[dict[str, str]] = []

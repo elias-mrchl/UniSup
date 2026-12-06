@@ -6,12 +6,21 @@ from collections import Counter
 import hashlib
 import json
 import os
+import re
 import sqlite3
 from typing import Any
 import unicodedata
 from urllib.parse import parse_qs, urlparse
 
 import requests
+
+_DATASET_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,120}$")
+_YEAR_RE = re.compile(r"^\d{4}$")
+_COUNTRY_CODE_RE = re.compile(r"^[A-Za-z]{2}$")
+
+
+def _odsql_escape(value: str) -> str:
+    return value.replace("\\", "\\\\").replace('"', '\\"')
 
 from .eu_registry import _ExistingIndex, geocode_missing_coordinates, refresh_search_columns, search_text_for
 from .textnorm import fold
@@ -71,7 +80,7 @@ def fetch_parcoursup_records(
     if where:
         clauses.append(f"({where})")
     if q:
-        safe_q = q.replace('"', '\\"')
+        safe_q = _odsql_escape(q)
         clauses.append(f'search("{safe_q}")')
     if clauses:
         params["where"] = " AND ".join(clauses)
@@ -124,6 +133,8 @@ def download_all_parcoursup_records(
     timeout: int = 180,
 ) -> list[dict[str, Any]]:
     """Stream an entire Parcoursup dataset via the OpenDataSoft JSONL export."""
+    if not _DATASET_ID_RE.fullmatch(dataset_id):
+        raise ValueError("Invalid Parcoursup dataset_id")
     url = (
         PARCOURSUP_EXPORT_URL
         if dataset_id == PARCOURSUP_DATASET
@@ -851,6 +862,8 @@ def sync_cartography_to_db(
     timeout: int = 240,
 ) -> int:
     """Download fr-esr-cartographie_formations_parcoursup (all years by default) and store in SQLite."""
+    if annee is not None and not _YEAR_RE.fullmatch(annee):
+        raise ValueError("Invalid cartography year")
     rows = records if records is not None else download_all_parcoursup_records(
         dataset_id=PARCOURSUP_CARTO_DATASET,
         lang=lang,
@@ -1434,10 +1447,10 @@ def query_parcoursup_with_fallback(
 
     where_parts: list[str] = []
     if city and city.strip():
-        safe_city = city.strip().replace('"', '\\"')
+        safe_city = _odsql_escape(city.strip())
         where_parts.append(f'ville_etab LIKE "%{safe_city}%"')
     if fili and fili.strip():
-        fili_items = [item.strip().replace('"', '\\"') for item in fili.split(",") if item.strip()]
+        fili_items = [_odsql_escape(item.strip()) for item in fili.split(",") if item.strip()]
         if fili_items:
             fili_or = " OR ".join(f'fili LIKE "%{item}%"' for item in fili_items)
             where_parts.append(f"({fili_or})")
@@ -1447,7 +1460,7 @@ def query_parcoursup_with_fallback(
         else:
             where_parts.append('contrat_etab != "Public"')
     if cod_uai and cod_uai.strip():
-        safe_uai = cod_uai.strip().replace('"', '\\"')
+        safe_uai = _odsql_escape(cod_uai.strip())
         where_parts.append(f'cod_uai = "{safe_uai}"')
 
     where_expr = " AND ".join(where_parts) if where_parts else None
@@ -1466,6 +1479,7 @@ def query_parcoursup_with_fallback(
             "results": results,
         }
     except Exception:
+        # Optional remote fallback should never break the local endpoint when upstream is unavailable/mocked.
         return {
             "total_count": 0,
             "source": "local_db",
@@ -1581,7 +1595,7 @@ def fetch_european_institutions(
     filters = ["continent:europe", "type:education"]
     if country_code:
         clean_cc = country_code.strip().upper()
-        if clean_cc:
+        if _COUNTRY_CODE_RE.fullmatch(clean_cc):
             filters.append(f"country_code:{clean_cc}")
 
     params: dict[str, Any] = {

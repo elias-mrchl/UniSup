@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 import sqlite3
 from typing import Any, Mapping, Optional
 from urllib.parse import urlparse
@@ -15,6 +16,7 @@ from .textnorm import fold, query_tokens
 
 MAX_PAGE_SIZE = 200
 DEFAULT_PAGE_SIZE = 50
+_SLUG_RE = re.compile(r"^[a-z0-9-]{1,120}$")
 
 
 def _as_bool(value: Any) -> bool:
@@ -60,7 +62,6 @@ def list_categories(conn: sqlite3.Connection, lang: str) -> list[dict[str, Any]]
 
 
 def _university_summary(r: sqlite3.Row, lang: str) -> dict[str, Any]:
-    keys = r.keys()
     return {
         "id": r["id"],
         "slug": r["slug"],
@@ -74,7 +75,7 @@ def _university_summary(r: sqlite3.Row, lang: str) -> dict[str, Any]:
         "lon": r["lon"],
         "category_id": r["category_id"],
         "category_code": r["category_code"],
-        "category_name": r[f"cat_{lang}"] if f"cat_{lang}" in keys and r[f"cat_{lang}"] else r["cat_en"],
+        "category_name": pick_localized(r, "cat", lang),
         "is_public": bool(r["is_public"]) if r["sector_known"] else None,
         "sector_known": bool(r["sector_known"]),
         "source": r["source"],
@@ -245,8 +246,10 @@ def create_university(
     cat_code = str(payload.get("category_code", "")).strip().lower()
     cat_id = payload.get("category_id")
 
-    if not slug or not name_en or not country_code or not city:
+    if not _SLUG_RE.fullmatch(slug) or not name_en or not country_code or not city:
         return 400, {"error": msg("invalid_university", lang)}
+    if len(name_en) > 200 or len(name_fr) > 200 or len(city) > 120:
+        return 400, {"error": msg("bad_request", lang)}
 
     if cat_id is None and cat_code:
         cat_row = conn.execute(
@@ -259,7 +262,7 @@ def create_university(
         return 400, {"error": msg("category_not_found", lang)}
 
     website = str(payload.get("website", "")).strip()
-    if not _is_valid_http_url(website):
+    if len(website) > 500 or not _is_valid_http_url(website):
         return 400, {"error": msg("bad_request", lang)}
 
     try:
@@ -295,11 +298,11 @@ def create_university(
                 min_grade,
                 tuition,
                 website,
-                str(payload.get("summary_en", "")),
-                str(payload.get("summary_fr", "")),
+                str(payload.get("summary_en", ""))[:2000],
+                str(payload.get("summary_fr", ""))[:2000],
                 fold(city),
                 search_text_for(name_en, name_fr, city, payload.get("region", "")),
-                str(payload.get("region", "")).strip(),
+                str(payload.get("region", "")).strip()[:120],
             ),
         )
     except sqlite3.IntegrityError:

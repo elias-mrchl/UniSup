@@ -7,27 +7,38 @@ window.UniSupApi = (function () {
     "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv",
   ]);
 
-  function getToken() {
-    return localStorage.getItem(TOKEN_KEY) || "";
-  }
-
-  function setToken(token) {
-    if (token) {
-      localStorage.setItem(TOKEN_KEY, token);
-    } else {
-      localStorage.removeItem(TOKEN_KEY);
+  function readStorage(key) {
+    try {
+      return localStorage.getItem(key) || "";
+    } catch (_) {
+      return "";
     }
   }
 
+  function writeStorage(key, value) {
+    try {
+      if (value) localStorage.setItem(key, value);
+      else localStorage.removeItem(key);
+    } catch (_) { /* storage blocked */ }
+  }
+
+  function getToken() {
+    return readStorage(TOKEN_KEY);
+  }
+
+  function setToken(token) {
+    writeStorage(TOKEN_KEY, token);
+  }
+
   function getLang() {
-    const saved = localStorage.getItem(LANG_KEY) || "en";
+    const saved = readStorage(LANG_KEY) || "en";
     return EU_LANGS.has(saved) ? saved : "en";
   }
 
   function setLang(lang) {
     const code = String(lang || "en").toLowerCase().slice(0, 2);
     const safe = EU_LANGS.has(code) ? code : "en";
-    localStorage.setItem(LANG_KEY, safe);
+    writeStorage(LANG_KEY, safe);
     if (typeof document !== "undefined") {
       document.documentElement.lang = safe;
     }
@@ -44,7 +55,9 @@ window.UniSupApi = (function () {
     const resp = await fetch(url, Object.assign({}, options, { headers }));
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      throw new Error(data.error || ("HTTP " + resp.status));
+      const err = new Error(data.error || ("HTTP " + resp.status));
+      err.status = resp.status;
+      throw err;
     }
     return data;
   }

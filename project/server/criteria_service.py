@@ -2,11 +2,16 @@
 
 import json
 import math
+import re
 import sqlite3
 from typing import Any, Mapping, Optional
 
 from .countries import normalize_country
 from .i18n import msg, pick_localized
+
+_CODE_RE = re.compile(r"^[a-z0-9_]{1,64}$")
+MAX_ONBOARDING_JSON_BYTES = 32_768
+MAX_CITY_LENGTH = 120
 
 
 def _parse_finite_float(val: Any) -> Optional[float]:
@@ -78,9 +83,40 @@ def create_criterion(
     name_fr = str(payload.get("name_fr", name_en)).strip()
     value_type = str(payload.get("value_type", "numeric")).strip().lower()
 
-    if not group_code or not code or not name_en:
+    if not group_code or not _CODE_RE.fullmatch(code) or not name_en or len(name_en) > 120 or len(name_fr) > 120:
         return 400, {"error": msg("invalid_criterion", lang)}
     if value_type not in ("numeric", "boolean", "enum", "text"):
+        return 400, {"error": msg("invalid_criterion", lang)}
+
+    min_val = _parse_finite_float(payload.get("min_val"))
+    if payload.get("min_val") is not None and min_val is None:
+        return 400, {"error": msg("invalid_criterion", lang)}
+    max_val = _parse_finite_float(payload.get("max_val"))
+    if payload.get("max_val") is not None and max_val is None:
+        return 400, {"error": msg("invalid_criterion", lang)}
+    if min_val is not None and max_val is not None and min_val > max_val:
+        return 400, {"error": msg("invalid_criterion", lang)}
+
+    default_weight = _parse_finite_float(payload.get("default_weight", 1.0))
+    if default_weight is None or default_weight < 0 or default_weight > 100.0:
+        return 400, {"error": msg("invalid_criterion", lang)}
+
+    raw_hib = payload.get("higher_is_better", 0)
+    if isinstance(raw_hib, bool):
+        return 400, {"error": msg("invalid_criterion", lang)}
+    try:
+        higher_is_better = int(raw_hib)
+    except (ValueError, TypeError):
+        return 400, {"error": msg("invalid_criterion", lang)}
+    if higher_is_better not in (-1, 0, 1):
+        return 400, {"error": msg("invalid_criterion", lang)}
+
+    raw_opts = payload.get("enum_options")
+    if raw_opts is None:
+        enum_opts: list[str] = []
+    elif isinstance(raw_opts, list) and len(raw_opts) <= 50 and all(isinstance(o, str) and len(o) <= 64 for o in raw_opts):
+        enum_opts = raw_opts
+    else:
         return 400, {"error": msg("invalid_criterion", lang)}
 
     group_row = conn.execute(
@@ -95,7 +131,6 @@ def create_criterion(
     if existing:
         return 409, {"error": msg("criterion_exists", lang)}
 
-    enum_opts = payload.get("enum_options") or []
     cur = conn.execute(
         """
         INSERT INTO criteria_definitions
@@ -109,15 +144,15 @@ def create_criterion(
             code,
             name_en,
             name_fr,
-            str(payload.get("description_en", "")),
-            str(payload.get("description_fr", "")),
+            str(payload.get("description_en", ""))[:500],
+            str(payload.get("description_fr", ""))[:500],
             value_type,
-            str(payload.get("unit", "")),
-            payload.get("min_val"),
-            payload.get("max_val"),
+            str(payload.get("unit", ""))[:32],
+            min_val,
+            max_val,
             json.dumps(enum_opts),
-            float(payload.get("default_weight", 1.0)),
-            int(payload.get("higher_is_better", 0)),
+            default_weight,
+            higher_is_better,
         ),
     )
     conn.commit()
@@ -206,17 +241,28 @@ def save_user_preferences(
         parsed_budget = None
         if grade_val is not None:
             parsed_grade = _parse_finite_float(grade_val)
-            if parsed_grade is None:
+            if parsed_grade is None or not (0.0 <= parsed_grade <= 20.0):
                 return 400, {"error": msg("bad_request", lang)}
         if budget_val is not None:
             parsed_budget = _parse_finite_float(budget_val)
-            if parsed_budget is None:
+            if parsed_budget is None or parsed_budget < 0.0:
                 return 400, {"error": msg("bad_request", lang)}
 
         home_city = payload.get("home_city")
+        clean_city = None
+        if home_city is not None:
+            clean_city = str(home_city).strip()
+            if len(clean_city) > MAX_CITY_LENGTH:
+                return 400, {"error": msg("bad_request", lang)}
         home_country = payload.get("home_country")
         ob_raw = payload.get("onboarding_answers")
-        ob_json = json.dumps(ob_raw) if isinstance(ob_raw, dict) else None
+        ob_json = None
+        if ob_raw is not None:
+            if not isinstance(ob_raw, dict):
+                return 400, {"error": msg("bad_request", lang)}
+            ob_json = json.dumps(ob_raw, ensure_ascii=False)
+            if len(ob_json.encode("utf-8")) > MAX_ONBOARDING_JSON_BYTES:
+                return 400, {"error": msg("bad_request", lang)}
         conn.execute(
             """
             UPDATE users
@@ -230,7 +276,7 @@ def save_user_preferences(
             (
                 parsed_grade,
                 parsed_budget,
-                str(home_city).strip() if home_city is not None else None,
+                clean_city,
                 normalize_country(home_country) if home_country is not None else None,
                 ob_json,
                 user_id,
@@ -264,7 +310,7 @@ def save_user_preferences(
             if pref.get("target_num") is not None and t_num is None:
                 return 400, {"error": msg("bad_request", lang)}
             weight = _parse_finite_float(pref.get("weight", 1.0))
-            if weight is None or weight < 0:
+            if weight is None or weight < 0 or weight > 100.0:
                 return 400, {"error": msg("bad_request", lang)}
             min_b = _parse_finite_float(pref.get("min_bound"))
             if pref.get("min_bound") is not None and min_b is None:
@@ -273,6 +319,10 @@ def save_user_preferences(
             if pref.get("max_bound") is not None and max_b is None:
                 return 400, {"error": msg("bad_request", lang)}
             t_bool = pref.get("target_bool")
+            raw_txt = pref.get("target_text")
+            if raw_txt is not None and not isinstance(raw_txt, str):
+                return 400, {"error": msg("bad_request", lang)}
+            t_text = raw_txt.strip()[:120] if isinstance(raw_txt, str) else None
             conn.execute(
                 """
                 INSERT INTO user_preferences
@@ -292,7 +342,7 @@ def save_user_preferences(
                     crit_id,
                     t_num,
                     None if t_bool is None else int(bool(t_bool)),
-                    pref.get("target_text"),
+                    t_text,
                     weight,
                     min_b,
                     max_b,

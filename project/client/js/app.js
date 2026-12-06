@@ -180,11 +180,13 @@
     syncWishlistUI();
   }
 
+  const wishlistPendingSeq = new Map();
+
   async function toggleWishlist(uni, { onToggle, onError } = {}) {
     const uid = Number(uni && uni.id);
     if (!uid) return;
-    const prevIds = new Set(state.wishlistIds);
-    const prevItems = state.wishlistItems.slice();
+    const mySeq = (wishlistPendingSeq.get(uid) || 0) + 1;
+    wishlistPendingSeq.set(uid, mySeq);
     const wasSaved = state.wishlistIds.has(uid);
 
     if (wasSaved) {
@@ -205,10 +207,17 @@
           await api.request("/api/wishlist", { method: "POST", body: JSON.stringify({ university_id: uid }) });
         }
       } catch (err) {
-        state.wishlistIds = prevIds;
-        state.wishlistItems = prevItems;
-        syncWishlistUI();
-        if (onToggle) onToggle(wasSaved);
+        if (wishlistPendingSeq.get(uid) === mySeq) {
+          if (wasSaved) {
+            state.wishlistIds.add(uid);
+            state.wishlistItems = [wishlistSummary(uni), ...state.wishlistItems.filter((item) => Number(item.id) !== uid)];
+          } else {
+            state.wishlistIds.delete(uid);
+            state.wishlistItems = state.wishlistItems.filter((item) => Number(item.id) !== uid);
+          }
+          syncWishlistUI();
+          if (onToggle) onToggle(wasSaved);
+        }
         if (onError) onError(err);
       }
     } else {
@@ -717,8 +726,10 @@
   let drawerTimer = 0;
 
   function setPageInert(isInert) {
+    const header = document.querySelector(".site-header");
     const main = document.getElementById("main-content");
     const footer = document.querySelector(".site-footer");
+    if (header) header.inert = isInert;
     if (main) main.inert = isInert;
     if (footer) footer.inert = isInert;
   }
@@ -764,6 +775,8 @@
     closeDrawer();
     try {
       await api.request("/api/auth/logout", { method: "POST", body: "{}" });
+    } catch (_) {
+      // Clear local session even if the server cannot be reached.
     } finally {
       api.setToken("");
       state.user = null;
@@ -810,8 +823,10 @@
       const me = await api.request("/api/auth/me");
       state.user = me.user;
       state.preferences = await api.request("/api/preferences");
-    } catch {
-      api.setToken("");
+    } catch (err) {
+      if (err && (err.status === 401 || err.status === 403)) {
+        api.setToken("");
+      }
       state.user = null;
       state.preferences = null;
     }
@@ -1056,8 +1071,8 @@
 
   function renderLogin(root) {
     const feedback = el("div", { "aria-live": "polite" });
-    const emailInp = el("input", { id: "login-email", name: "email", type: "email", required: true });
-    const passInp = el("input", { id: "login-password", name: "password", type: "password", required: true });
+    const emailInp = el("input", { id: "login-email", name: "email", type: "email", autocomplete: "username", spellcheck: "false", required: true });
+    const passInp = el("input", { id: "login-password", name: "password", type: "password", autocomplete: "current-password", required: true });
 
     const form = el("form", {
       class: "form-grid",
@@ -1165,11 +1180,11 @@
 
   function renderRegister(root) {
     const feedback = el("div", { "aria-live": "polite" });
-    const nameInp = el("input", { id: "reg-name", type: "text", required: true });
-    const emailInp = el("input", { id: "reg-email", type: "email", required: true });
-    const passInp = el("input", { id: "reg-pass", type: "password", minlength: "6", required: true });
+    const nameInp = el("input", { id: "reg-name", name: "full_name", type: "text", autocomplete: "name", required: true });
+    const emailInp = el("input", { id: "reg-email", name: "email", type: "email", autocomplete: "username", spellcheck: "false", required: true });
+    const passInp = el("input", { id: "reg-pass", name: "password", type: "password", minlength: "6", autocomplete: "new-password", required: true });
     const countryInp = countrySelect("reg-country", guessCountryFromLocale(), t("choose_country"));
-    const cityInp = el("input", { id: "reg-city", type: "text", placeholder: t("q_home_placeholder") });
+    const cityInp = el("input", { id: "reg-city", name: "home_city", type: "text", autocomplete: "address-level2", placeholder: t("q_home_placeholder") });
     const langSel = createLangDropdown({
       id: "reg-lang",
       value: api.getLang(),
@@ -2185,6 +2200,7 @@
     const inp = el("input", {
       type: "text",
       placeholder: t("q_home_placeholder"),
+      "aria-label": t("q_home_placeholder"),
       value: ob.answers.home_city || "",
       autocomplete: "off",
     });
@@ -2275,6 +2291,7 @@
     const inp = el("input", {
       type: "text",
       placeholder: t("q_target_cities_placeholder"),
+      "aria-label": t("q_target_cities_placeholder"),
       autocomplete: "off",
     });
     const list = el("div", { class: "ob-auto-list", role: "listbox", hidden: true });
@@ -2405,6 +2422,7 @@
     const inp = el("input", {
       type: "text",
       placeholder: single ? t("q_home_country_placeholder") : t("q_country_placeholder"),
+      "aria-label": single ? t("q_home_country_placeholder") : t("q_country_placeholder"),
       autocapitalize: "none",
       autocorrect: "off",
       autocomplete: "off",
@@ -2563,7 +2581,7 @@
   function safeHttpUrl(raw) {
     if (!raw) return null;
     try {
-      const parsed = new URL(String(raw), window.location.origin);
+      const parsed = new URL(String(raw).trim());
       return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
     } catch (_) {
       return null;
@@ -2648,9 +2666,15 @@
     ]);
   }
 
+  let uniModalSeq = 0;
+
   async function openUniversityModal(uniId) {
+    const mySeq = ++uniModalSeq;
     const existing = document.getElementById("uni-detail-modal");
-    if (existing) existing.remove();
+    if (existing) {
+      if (typeof existing._closeModal === "function") existing._closeModal({ restoreFocus: false });
+      else existing.remove();
+    }
     const fr = api.getLang() === "fr";
     const tr = (en, frText) => (fr ? frText : en);
     const opener = document.activeElement;
@@ -2661,11 +2685,13 @@
     ]);
     scrim.appendChild(box);
 
-    const close = () => {
+    const close = ({ restoreFocus = true } = {}) => {
       scrim.remove();
       document.removeEventListener("keydown", onKey);
-      if (opener && typeof opener.focus === "function" && document.contains(opener)) opener.focus();
+      setPageInert(false);
+      if (restoreFocus && opener && typeof opener.focus === "function" && document.contains(opener)) opener.focus();
     };
+    scrim._closeModal = close;
     function onKey(e) {
       if (!document.contains(scrim)) { document.removeEventListener("keydown", onKey); return; }
       if (e.key === "Escape") { e.preventDefault(); close(); }
@@ -2675,9 +2701,11 @@
       if (e.target === scrim) close();
     });
     document.body.appendChild(scrim);
+    setPageInert(true);
 
     try {
       const res = await api.request(`/api/universities/${encodeURIComponent(uniId)}`);
+      if (mySeq !== uniModalSeq || !document.contains(scrim)) return;
       const u = res.university;
       const websiteHref = safeHttpUrl(u.website);
       const known = (v) => v !== null && v !== undefined;
@@ -2746,6 +2774,7 @@
       closeBtn.focus();
       if (window.UniSupSchool) window.UniSupSchool.decorateUniversityDialog(box.querySelector(".modal-body"), u);
     } catch (err) {
+      if (mySeq !== uniModalSeq || !document.contains(scrim)) return;
       box.innerHTML = "";
       box.appendChild(el("div", { class: "modal-body" }, el("div", { class: "alert alert-error", text: err.message })));
     }
@@ -2903,15 +2932,17 @@
           class: "btn btn-secondary",
           text: fr ? "Élargir à 150 km" : "Expand radius to 150 km",
           onClick: async () => {
-            const expanded = Object.assign({}, lastBody, { max_distance_km: 150 });
-            const out = await runOnboardingSearch(expanded);
-            ob.lastSearchBody = expanded;
-            ob.suggestions = out.results;
-            ob.relaxed = out.relaxed;
-            ob.distanceNote = out.distanceNote;
-            ob.notes = out.notes;
-        ob.total = out.total;
-            renderRoute();
+            try {
+              const expanded = Object.assign({}, lastBody, { max_distance_km: 150 });
+              const out = await runOnboardingSearch(expanded);
+              ob.lastSearchBody = expanded;
+              ob.suggestions = out.results;
+              ob.relaxed = out.relaxed;
+              ob.distanceNote = out.distanceNote;
+              ob.notes = out.notes;
+              ob.total = out.total;
+              renderRoute();
+            } catch (_) { /* keep current view on network failure */ }
           },
         })
       );
@@ -2923,22 +2954,24 @@
           class: "btn btn-secondary",
           text: fr ? "Chercher partout dans le pays" : "Search anywhere in country",
           onClick: async () => {
-            // "Anywhere in the country" must stay in the country, not open up all of Europe
-            const home = (lastBody.home_country || state.user?.home_country || "").toUpperCase();
-            const expanded = Object.assign({}, lastBody, {
-              max_distance_km: null,
-              country_codes: lastBody.country_codes && lastBody.country_codes.length
-                ? lastBody.country_codes
-                : (home ? [home] : []),
-            });
-            const out = await runOnboardingSearch(expanded);
-            ob.lastSearchBody = expanded;
-            ob.suggestions = out.results;
-            ob.relaxed = out.relaxed;
-            ob.distanceNote = out.distanceNote;
-            ob.notes = out.notes;
-        ob.total = out.total;
-            renderRoute();
+            try {
+              // "Anywhere in the country" must stay in the country, not open up all of Europe
+              const home = (lastBody.home_country || state.user?.home_country || "").toUpperCase();
+              const expanded = Object.assign({}, lastBody, {
+                max_distance_km: null,
+                country_codes: lastBody.country_codes && lastBody.country_codes.length
+                  ? lastBody.country_codes
+                  : (home ? [home] : []),
+              });
+              const out = await runOnboardingSearch(expanded);
+              ob.lastSearchBody = expanded;
+              ob.suggestions = out.results;
+              ob.relaxed = out.relaxed;
+              ob.distanceNote = out.distanceNote;
+              ob.notes = out.notes;
+              ob.total = out.total;
+              renderRoute();
+            } catch (_) { /* keep current view on network failure */ }
           },
         })
       );
@@ -3804,6 +3837,7 @@
             state.user = null;
             state.preferences = null;
             resetOnboarding();
+            await loadWishlist();
             navigate("/");
           } catch (err) {
             showResult(deleteResult, false, err.message);
@@ -3950,12 +3984,15 @@
   function renderAdminUniversities(body) {
     const feedback = el("div", { "aria-live": "polite" });
     const listSlot = el("div", { style: "margin-top:16px;" });
-    const qInp = el("input", { type: "text", placeholder: "Search universities..." });
+    const qInp = el("input", { id: "adm-uni-search", type: "text", placeholder: "Search universities...", "aria-label": "Search universities" });
+    let uniSeq = 0;
 
     async function loadUnis() {
+      const mySeq = ++uniSeq;
       listSlot.innerHTML = "";
       try {
         const res = await api.request(`/api/universities?limit=25&q=${encodeURIComponent(qInp.value.trim())}`);
+        if (mySeq !== uniSeq) return;
         const rows = res.universities || [];
         if (rows.length === 0) {
           listSlot.appendChild(el("div", { class: "alert alert-info", text: t("no_results") }));
@@ -3991,17 +4028,18 @@
           ]))),
         ])));
       } catch (err) {
+        if (mySeq !== uniSeq) return;
         listSlot.appendChild(el("div", { class: "alert alert-error", text: err.message }));
       }
     }
 
-    const nameInp = el("input", { type: "text", required: true, placeholder: "Université de..." });
-    const cityInp = el("input", { type: "text", required: true, placeholder: "Lyon" });
+    const nameInp = el("input", { id: "adm-uni-name", type: "text", required: true, placeholder: "Université de..." });
+    const cityInp = el("input", { id: "adm-uni-city", type: "text", required: true, placeholder: "Lyon" });
     const countrySel = countrySelect("adm-uni-country", "FR", t("choose_country"));
-    const catSel = el("select", {}, state.categories.map((c) => el("option", { value: c.code, text: c.name })));
-    const tuitionInp = el("input", { type: "number", min: "0", value: "0" });
-    const rateInp = el("input", { type: "number", min: "0", max: "100", step: "0.1", value: "50" });
-    const minGradeInp = el("input", { type: "number", min: "0", max: "20", step: "0.1", value: "12" });
+    const catSel = el("select", { id: "adm-uni-cat" }, state.categories.map((c) => el("option", { value: c.code, text: c.name })));
+    const tuitionInp = el("input", { id: "adm-uni-tuition", type: "number", min: "0", value: "0" });
+    const rateInp = el("input", { id: "adm-uni-rate", type: "number", min: "0", max: "100", step: "0.1", value: "50" });
+    const minGradeInp = el("input", { id: "adm-uni-grade", type: "number", min: "0", max: "20", step: "0.1", value: "12" });
 
     body.appendChild(el("div", { class: "panel" }, [
       feedback,
@@ -4040,18 +4078,18 @@
           },
         }, [
           el("div", { class: "form-row-2" }, [
-            el("div", { class: "field" }, [el("label", { text: "Name" }), nameInp]),
-            el("div", { class: "field" }, [el("label", { text: "City" }), cityInp]),
+            el("div", { class: "field" }, [el("label", { for: "adm-uni-name", text: "Name" }), nameInp]),
+            el("div", { class: "field" }, [el("label", { for: "adm-uni-city", text: "City" }), cityInp]),
           ]),
           el("div", { class: "form-row-2" }, [
-            el("div", { class: "field" }, [el("label", { text: "Country" }), countrySel]),
-            el("div", { class: "field" }, [el("label", { text: "Category" }), catSel]),
+            el("div", { class: "field" }, [el("label", { for: "adm-uni-country", text: "Country" }), countrySel]),
+            el("div", { class: "field" }, [el("label", { for: "adm-uni-cat", text: "Category" }), catSel]),
           ]),
           el("div", { class: "form-row-2" }, [
-            el("div", { class: "field" }, [el("label", { text: "Tuition (EUR)" }), tuitionInp]),
-            el("div", { class: "field" }, [el("label", { text: "Acceptance (%)" }), rateInp]),
+            el("div", { class: "field" }, [el("label", { for: "adm-uni-tuition", text: "Tuition (EUR)" }), tuitionInp]),
+            el("div", { class: "field" }, [el("label", { for: "adm-uni-rate", text: "Acceptance (%)" }), rateInp]),
           ]),
-          el("div", { class: "field" }, [el("label", { text: "Min Grade (/20)" }), minGradeInp]),
+          el("div", { class: "field" }, [el("label", { for: "adm-uni-grade", text: "Min Grade (/20)" }), minGradeInp]),
           el("button", { type: "submit", class: "btn btn-green btn-sm", text: t("adm_add_uni") }),
         ]),
       ]),
@@ -4069,10 +4107,10 @@
 
   function renderAdminCriteria(body) {
     const feedback = el("div", { "aria-live": "polite" });
-    const grpSel = el("select", {}, state.groups.map((g) => el("option", { value: g.code, text: `${g.code}. ${g.name}` })));
-    const codeInp = el("input", { type: "text", placeholder: "bike_lanes_score", required: true });
-    const nameEnInp = el("input", { type: "text", placeholder: "Bike lane safety score", required: true });
-    const typeSel = el("select", {}, [
+    const grpSel = el("select", { id: "adm-crit-group" }, state.groups.map((g) => el("option", { value: g.code, text: `${g.code}. ${g.name}` })));
+    const codeInp = el("input", { id: "adm-crit-code", type: "text", placeholder: "bike_lanes_score", required: true });
+    const nameEnInp = el("input", { id: "adm-crit-label", type: "text", placeholder: "Bike lane safety score", required: true });
+    const typeSel = el("select", { id: "adm-crit-type" }, [
       el("option", { value: "numeric", text: "numeric" }),
       el("option", { value: "boolean", text: "boolean" }),
     ]);
@@ -4104,11 +4142,11 @@
           },
         }, [
           el("div", { class: "form-row-2" }, [
-            el("div", { class: "field" }, [el("label", { text: "Group" }), grpSel]),
-            el("div", { class: "field" }, [el("label", { text: "Type" }), typeSel]),
+            el("div", { class: "field" }, [el("label", { for: "adm-crit-group", text: "Group" }), grpSel]),
+            el("div", { class: "field" }, [el("label", { for: "adm-crit-type", text: "Type" }), typeSel]),
           ]),
-          el("div", { class: "field" }, [el("label", { text: "Code" }), codeInp]),
-          el("div", { class: "field" }, [el("label", { text: "Label" }), nameEnInp]),
+          el("div", { class: "field" }, [el("label", { for: "adm-crit-code", text: "Code" }), codeInp]),
+          el("div", { class: "field" }, [el("label", { for: "adm-crit-label", text: "Label" }), nameEnInp]),
           el("button", { type: "submit", class: "btn btn-green", text: t("adm_add_crit") }),
           feedback,
         ]),
@@ -4129,12 +4167,15 @@
   function renderAdminUsers(body) {
     const feedback = el("div", { "aria-live": "polite" });
     const listSlot = el("div", { style: "margin-top:16px;" });
-    const qInp = el("input", { type: "text", placeholder: "Search email or name..." });
+    const qInp = el("input", { id: "adm-user-search", type: "text", placeholder: "Search email or name...", "aria-label": "Search email or name" });
+    let usersSeq = 0;
 
     async function loadUsers() {
+      const mySeq = ++usersSeq;
       listSlot.innerHTML = "";
       try {
         const res = await api.request(`/api/admin/users?limit=50&q=${encodeURIComponent(qInp.value.trim())}`);
+        if (mySeq !== usersSeq) return;
         const users = res.users || [];
         listSlot.appendChild(el("div", { class: "results-table-wrap" }, el("table", { class: "results-table" }, [
           el("thead", {}, el("tr", {}, [
@@ -4173,6 +4214,7 @@
           })),
         ])));
       } catch (err) {
+        if (mySeq !== usersSeq) return;
         listSlot.appendChild(el("div", { class: "alert alert-error", text: err.message }));
       }
     }
@@ -4630,7 +4672,7 @@
       if (all.length && window.UniSupSponsor) resultsSlot.appendChild(window.UniSupSponsor.slot("explore", body));
 
       const list = el("ol", { class: "lookup-list" });
-      const mapEl = el("div", { class: "lookup-map", role: "img", "aria-label": tr("Map of the results", "Carte des résultats") });
+      const mapEl = el("div", { class: "lookup-map", role: "region", "aria-label": tr("Map of the results", "Carte des résultats") });
       const moreBtn = el("button", { type: "button", class: "btn btn-secondary lookup-more-btn", text: tr("Show more", "Afficher plus") });
       resultsSlot.appendChild(el("div", { class: "lookup-split" }, [
         el("div", { class: "lookup-list-col" }, [list, moreBtn]),
@@ -5220,6 +5262,16 @@
       ].filter(Boolean));
     }
 
+    let activeExploreMap = null;
+
+    function clearResultsSlot() {
+      if (activeExploreMap) {
+        activeExploreMap.destroy();
+        activeExploreMap = null;
+      }
+      resultsSlot.innerHTML = "";
+    }
+
     function mountInteractiveMap(points, onSelectIdx) {
       const mapEl = el("div", { class: "explore-map", "aria-label": "Interactive map" });
       const wrap = el("div", { class: "explore-map-wrap" }, mapEl);
@@ -5250,14 +5302,21 @@
           map.fitBounds(bounds, { padding: [30, 30], maxZoom: 11 });
         }
       }
-      return {
+      activeExploreMap = {
         focus(idx) {
           if (map && markers[idx]) {
             map.setView(markers[idx].getLatLng(), Math.max(map.getZoom(), 11));
             markers[idx].openPopup();
           }
         },
+        destroy() {
+          if (map) {
+            map.remove();
+            map = null;
+          }
+        },
       };
+      return activeExploreMap;
     }
 
     function emptyState(hint, action = null) {
@@ -5292,7 +5351,7 @@
 
     async function runSearch() {
       const mySeq = ++activeSearchSeq;
-      resultsSlot.innerHTML = "";
+      clearResultsSlot();
       resultsSlot.appendChild(el("div", { class: "exp-loading", text: fr ? "Mise à jour des résultats..." : "Updating results..." }));
 
       if (state.exploreTab === "europe") {
@@ -5306,7 +5365,7 @@
           });
           const data = await api.request(`/api/eu/institutions?${euParams.toString()}`);
           if (mySeq !== activeSearchSeq) return;
-          resultsSlot.innerHTML = "";
+          clearResultsSlot();
           const recs = data.results || [];
           const totalEu = data.total ?? data.total_count ?? recs.length;
           resultsSlot.appendChild(
@@ -5368,7 +5427,7 @@
           if (pager) resultsSlot.appendChild(pager);
         } catch (err) {
           if (mySeq !== activeSearchSeq) return;
-          resultsSlot.innerHTML = "";
+          clearResultsSlot();
           resultsSlot.appendChild(el("div", { class: "alert alert-error", text: err.message }));
         }
         return;
@@ -5389,7 +5448,7 @@
 
           const data = await api.request(`/api/gov/parcoursup?${psParams.toString()}`);
           if (mySeq !== activeSearchSeq) return;
-          resultsSlot.innerHTML = "";
+          clearResultsSlot();
           const recs = data.results || [];
           const totalPs = data.total_count ?? recs.length;
 
@@ -5464,7 +5523,7 @@
           if (pager) resultsSlot.appendChild(pager);
         } catch (err) {
           if (mySeq !== activeSearchSeq) return;
-          resultsSlot.innerHTML = "";
+          clearResultsSlot();
           resultsSlot.appendChild(el("div", { class: "alert alert-error", text: err.message }));
         }
         return;
@@ -5509,7 +5568,7 @@
           isRelaxed = fallbackOut.relaxed;
         }
         if (mySeq !== activeSearchSeq) return;
-        resultsSlot.innerHTML = "";
+        clearResultsSlot();
 
         const rows = (data.results || []).slice();
         if (sortMode === "distance") {
@@ -5591,7 +5650,7 @@
         resultsSlot.appendChild(el("div", { class: "results-table-wrap" }, table));
       } catch (err) {
         if (mySeq !== activeSearchSeq) return;
-        resultsSlot.innerHTML = "";
+        clearResultsSlot();
         resultsSlot.appendChild(el("div", { class: "alert alert-error", text: err.message }));
       }
     }
@@ -5983,84 +6042,6 @@
     if (window.UniSupMotion) window.UniSupMotion.observe(root);
   }
 
-  function buildTutorWidgetElements() {
-    const out = el("div", { "aria-live": "polite" });
-    const promptInp = el("textarea", {
-      placeholder: "e.g. I enjoy math and computer science, budget under 2000 EUR/year...",
-    });
-    const careerInp = el("input", {
-      type: "text",
-      placeholder: "Software Engineer, Data Scientist...",
-    });
-
-    const form = el("form", {
-      class: "form-grid",
-      onSubmit: async (e) => {
-        e.preventDefault();
-        out.innerHTML = "";
-        try {
-          const res = await api.request("/api/tutor/advice", {
-            method: "POST",
-            body: JSON.stringify({ prompt: promptInp.value.trim(), target_career: careerInp.value.trim() }),
-          });
-          out.appendChild(tutorResultPanel(res, 16));
-        } catch (err) {
-          out.appendChild(el("div", { class: "alert alert-error", text: err.message }));
-        }
-      },
-    }, [
-      el("div", { class: "field" }, [el("label", { text: "Target Profession (optional)" }), careerInp]),
-      el("div", { class: "field" }, [el("label", { text: "Your question or academic profile" }), promptInp]),
-      el("button", { type: "submit", class: "btn btn-primary" }, [
-        icon("chat", 16),
-        el("span", { text: t("tutor_ask") }),
-      ]),
-    ]);
-
-    return { form, out };
-  }
-
-  function initFloatingTutor() {
-    if (document.getElementById("tutor-fab")) return;
-
-    const { form, out } = buildTutorWidgetElements();
-    const panel = el("aside", {
-      id: "tutor-float",
-      class: "tutor-float",
-      hidden: true,
-      role: "dialog",
-      "aria-label": t("nav_tutor"),
-    }, [
-      el("div", { class: "tutor-float-head" }, [
-        el("strong", { text: t("nav_tutor") }),
-        el("button", {
-          type: "button",
-          class: "tutor-float-close",
-          "aria-label": "Close",
-          text: "×",
-          onClick: () => { panel.hidden = true; },
-        }),
-      ]),
-      el("div", { class: "tutor-float-body" }, [form, out]),
-    ]);
-
-    const fab = el("button", {
-      id: "tutor-fab",
-      type: "button",
-      class: "tutor-fab",
-      "aria-expanded": "false",
-      onClick: () => {
-        panel.hidden = !panel.hidden;
-        fab.setAttribute("aria-expanded", String(!panel.hidden));
-      },
-    }, [
-      icon("chat", 17),
-      el("span", { text: t("nav_tutor") }),
-    ]);
-
-    document.body.append(panel, fab);
-  }
-
   async function init() {
     document.querySelectorAll("[data-route]").forEach((a) => {
       a.addEventListener("click", (e) => {
@@ -6113,7 +6094,10 @@
         closeOpenLangDropdown();
         closeDrawer();
         const modal = document.getElementById("uni-detail-modal");
-        if (modal) modal.remove();
+        if (modal) {
+          if (typeof modal._closeModal === "function") modal._closeModal();
+          else modal.remove();
+        }
         return;
       }
       const onQuestions = window.location.pathname === "/onboarding" || (state.demo && state.demo.step === "onboarding");
@@ -6150,8 +6134,10 @@
       if (drawerLang && drawerLang.value !== code) {
         drawerLang.value = code;
       }
-      await loadMetadata();
-      if (state.user) await loadWishlist();
+      try {
+        await loadMetadata();
+        if (state.user) await loadWishlist();
+      } catch (_) { /* keep UI responsive if offline */ }
       renderRoute();
     }
 

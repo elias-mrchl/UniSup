@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import secrets
 import sqlite3
 import sys
 from typing import Any
@@ -12,24 +11,6 @@ from .i18n import msg
 
 ALLOWED_ROLES = ("student", "admin")
 DEFAULT_ADMIN_EMAIL = "admin@unisup.eu"
-DEFAULT_ADMIN_HASH = "7b202846e8241ae1a06b8a368be3b00342f3ef4b217e1bdd3859043757c5f7d7"
-DEFAULT_ADMIN_SALT = "e7954882568754bc2e26a2d977ac25df"
-
-
-def ensure_default_admin(conn: sqlite3.Connection) -> None:
-    """Create or update the default admin account on live/seeded databases."""
-    conn.execute(
-        """
-        INSERT INTO users (email, password_hash, password_salt, full_name, role, preferred_lang)
-        VALUES (?, ?, ?, 'Admin', 'admin', 'fr')
-        ON CONFLICT(email) DO UPDATE SET
-            role = 'admin',
-            password_hash = excluded.password_hash,
-            password_salt = excluded.password_salt
-        """,
-        (DEFAULT_ADMIN_EMAIL, DEFAULT_ADMIN_HASH, DEFAULT_ADMIN_SALT),
-    )
-    conn.commit()
 
 
 def get_admin_stats(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -151,22 +132,31 @@ def ensure_admin_user(
     password: str,
     full_name: str = "Admin",
 ) -> dict[str, Any]:
-    """Create an admin account or promote an existing user to admin."""
+    """Create an admin account or promote an existing user to admin with the supplied password."""
     clean_email = email.strip().lower()
+    if not auth._valid_email(clean_email):
+        raise ValueError("Invalid admin email address")
+    if not password or len(password) < 8 or len(password) > auth.MAX_PASSWORD_LENGTH:
+        raise ValueError("Admin password must be between 8 and 256 characters")
+
+    salt, pw_hash = auth.new_password_record(password)
     existing = conn.execute("SELECT id, email, role FROM users WHERE email = ?", (clean_email,)).fetchone()
     if existing:
-        conn.execute("UPDATE users SET role = 'admin' WHERE id = ?", (existing["id"],))
+        user_id = int(existing["id"])
+        conn.execute(
+            "UPDATE users SET role = 'admin', password_hash = ?, password_salt = ? WHERE id = ?",
+            (pw_hash, salt, user_id),
+        )
+        conn.execute("DELETE FROM auth_tokens WHERE user_id = ?", (user_id,))
         conn.commit()
-        return {"id": existing["id"], "email": clean_email, "role": "admin", "created": False}
+        return {"id": user_id, "email": clean_email, "role": "admin", "created": False}
 
-    salt = secrets.token_hex(16)
-    pw_hash = auth._hash_password(password, salt)
     cur = conn.execute(
         """
         INSERT INTO users (email, password_hash, password_salt, full_name, role, preferred_lang)
         VALUES (?, ?, ?, ?, 'admin', 'en')
         """,
-        (clean_email, pw_hash, salt, full_name.strip() or "Admin"),
+        (clean_email, pw_hash, salt, full_name.strip()[: auth.MAX_NAME_LENGTH] or "Admin"),
     )
     conn.commit()
     return {"id": int(cur.lastrowid), "email": clean_email, "role": "admin", "created": True}

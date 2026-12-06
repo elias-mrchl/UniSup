@@ -76,7 +76,10 @@ class SecurityProofTests(unittest.TestCase):
             with urlopen(req, timeout=10) as resp:
                 return resp.status, json.loads(resp.read().decode("utf-8"))
         except HTTPError as err:
-            return err.code, json.loads(err.read().decode("utf-8"))
+            try:
+                return err.code, json.loads(err.read().decode("utf-8"))
+            finally:
+                err.close()
 
     @proof
     def test_security_unauthenticated_cannot_trigger_parcoursup_sync(self) -> None:
@@ -308,3 +311,160 @@ lib.search_universities(u, 1, ctypes.byref(q), res)
             0,
             f"C engine crashed (exit {proc.returncode}) on NULL criteria pointer",
         )
+
+    @proof
+    def test_security_get_wishlist_item_does_not_crash_or_delete(self) -> None:
+        """GET /api/wishlist/<id> must not crash unauthenticated or delete state."""
+        conn = http.client.HTTPConnection(self.host, self.port, timeout=5)
+        conn.request("GET", "/api/wishlist/1")
+        resp = conn.getresponse()
+        resp.read()
+        conn.close()
+        self.assertEqual(resp.status, 404)
+
+    @proof
+    def test_security_eu_institutions_error_is_sanitized(self) -> None:
+        """502 from /api/eu/institutions must not leak internal upstream URLs or exceptions."""
+        import requests as req_lib
+
+        with patch(
+            "project.server.gov_api_service.fetch_european_institutions",
+            side_effect=req_lib.ConnectionError("secret internal upstream http://10.0.0.5/private"),
+        ):
+            status, body = self._json_req("GET", "/api/eu/institutions")
+        self.assertEqual(status, 502)
+        self.assertNotIn("10.0.0.5", body.get("error", ""))
+        self.assertNotIn("private", body.get("error", ""))
+
+    @proof
+    def test_security_headers_and_cors_hardening(self) -> None:
+        """HTML and API responses must include security headers and avoid wildcard CORS."""
+        conn = http.client.HTTPConnection(self.host, self.port, timeout=5)
+        conn.request("GET", "/")
+        html_resp = conn.getresponse()
+        html_resp.read()
+        self.assertIn("default-src 'self'", html_resp.getheader("Content-Security-Policy", ""))
+        self.assertEqual(html_resp.getheader("X-Frame-Options"), "DENY")
+        self.assertEqual(html_resp.getheader("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(html_resp.getheader("Referrer-Policy"), "strict-origin-when-cross-origin")
+
+        conn.request("GET", "/api/health", headers={"Origin": "https://evil.example"})
+        api_resp = conn.getresponse()
+        api_resp.read()
+        conn.close()
+        self.assertIsNone(api_resp.getheader("Access-Control-Allow-Origin"))
+        self.assertEqual(api_resp.getheader("Cache-Control"), "no-store")
+
+    @proof
+    def test_security_negative_content_length_rejected(self) -> None:
+        """Negative Content-Length must return 400 instead of being treated as empty JSON."""
+        conn = http.client.HTTPConnection(self.host, self.port, timeout=5)
+        conn.request("POST", "/api/search", body=b"", headers={"Content-Length": "-1"})
+        resp = conn.getresponse()
+        resp.read()
+        conn.close()
+        self.assertEqual(resp.status, 400)
+
+    @proof
+    def test_security_criteria_and_preferences_reject_invalid_types(self) -> None:
+        """Malformed numeric/string payloads in criteria_service must return 400, not crash."""
+        from project.server import criteria_service, db
+
+        with db.get_connection(self.db_path) as conn:
+            status, _ = criteria_service.create_criterion(
+                conn,
+                {
+                    "group_code": "A",
+                    "code": "bad weight!",
+                    "name_en": "Bad",
+                    "default_weight": "not_a_float",
+                },
+                "en",
+            )
+            self.assertEqual(status, 400)
+            status, _ = criteria_service.create_criterion(
+                conn,
+                {
+                    "group_code": "A",
+                    "code": "valid_code",
+                    "name_en": "Valid",
+                    "default_weight": "NaN",
+                },
+                "en",
+            )
+            self.assertEqual(status, 400)
+
+        status, _ = self._json_req(
+            "PUT",
+            "/api/preferences",
+            {"grade_avg": 99.0},
+            token=self.student_token,
+        )
+        self.assertEqual(status, 400)
+
+        status, _ = self._json_req(
+            "PUT",
+            "/api/preferences",
+            {"preferences": [{"code": "instruction_language", "target_text": {"nested": "bad"}}]},
+            token=self.student_token,
+        )
+        self.assertEqual(status, 400)
+
+    @proof
+    def test_security_login_rate_limiting_throttles_bruteforce(self) -> None:
+        """Repeated failed logins for one email must trigger HTTP 429."""
+        email = "bruteforce_target@example.com"
+        self._json_req("POST", "/api/auth/register", {"email": email, "password": "StrongPass123!"})
+        statuses = []
+        for _ in range(11):
+            status, _ = self._json_req("POST", "/api/auth/login", {"email": email, "password": "WrongPassword!"})
+            statuses.append(status)
+        self.assertEqual(statuses[-1], 429)
+
+    @proof
+    def test_security_external_cdn_assets_have_sri(self) -> None:
+        """External CDN assets in index.html must declare Subresource Integrity hashes."""
+        html = (config.CLIENT_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertIn("https://unpkg.com/leaflet@1.9.4/dist/leaflet.css", html)
+        self.assertIn('integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="', html)
+        self.assertIn('integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="', html)
+
+    @proof
+    def test_security_c_engine_handles_nan_weights_and_values(self) -> None:
+        """C search_universities must ignore NaN weights and not propagate NaN scores."""
+        code = """
+import ctypes, math
+from project.server import search_bridge
+lib = search_bridge.load_c_engine()
+c_val = (search_bridge.CCriterionVal * 1)()
+c_val[0] = search_bridge.CCriterionVal(criterion_id=1, value_type=0, num_val=float('nan'), bool_val=0)
+u = (search_bridge.CUniversityItem * 1)()
+u[0].id = 1
+u[0].category_id = 1
+u[0].country_code = b"FR"
+u[0].is_public = 1
+u[0].acceptance_rate = 50.0
+u[0].min_grade = 10.0
+u[0].tuition_eur = 0.0
+u[0].num_criteria = 1
+u[0].criteria = c_val
+
+p = (search_bridge.CQueryPref * 2)()
+p[0] = search_bridge.CQueryPref(1, 0, 5.0, 0, float('nan'), 1, 0, -1e12, 1e12, 10.0)
+p[1] = search_bridge.CQueryPref(1, 0, 5.0, 0, 1.0, 1, 0, -1e12, 1e12, 10.0)
+
+q = search_bridge.CSearchQuery(-1, -1, b"", 12.0, -1.0, 10, 2, p, 4.0, 0.35)
+res = (search_bridge.CSearchResult * 1)()
+n = lib.search_universities(u, 1, ctypes.byref(q), res)
+assert n == 1
+assert math.isfinite(res[0].match_score), res[0].match_score
+assert math.isfinite(res[0].rank_score), res[0].rank_score
+"""
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)

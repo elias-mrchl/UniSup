@@ -141,13 +141,22 @@
   }
 
   function studentRow(s, onOpen) {
-    const name = el("td", {}, [
+    const openBtn = el("button", {
+      type: "button",
+      class: "school-student-btn",
+      style: "all:unset; cursor:pointer; display:block; width:100%; font:inherit; color:inherit;",
+      onClick: (e) => {
+        e.stopPropagation();
+        onOpen(s);
+      },
+    }, [
       el("strong", { text: s.name }),
       el("span", { class: "brand-sub", style: "display:block;", text: place(s.home_city, s.home_country) }),
       s.unread_messages > 0
         ? el("span", { class: "count-badge", text: `${s.unread_messages} ${t("school_unread")}` })
         : null,
     ].filter(Boolean));
+    const name = el("td", {}, openBtn);
     return el("tr", { onClick: () => onOpen(s) }, [
       name,
       el("td", { text: s.program || "—" }),
@@ -166,7 +175,7 @@
     const head = el("div", { class: "school-head" });
     const listSlot = el("div", { "aria-live": "polite" });
     const moreSlot = el("div", { class: "school-more" });
-    const view = { status: "", q: "", rows: [], total: 0 };
+    const view = { status: "", q: "", rows: [], total: 0, seq: 0 };
 
     const search = el("input", {
       type: "search",
@@ -222,14 +231,17 @@
 
     async function load(reset) {
       if (reset) view.rows = [];
+      const mySeq = ++view.seq;
       try {
         const res = await api.request(
           `/api/school/students${query({ status: view.status, q: view.q, limit: PAGE_SIZE, offset: view.rows.length })}`
         );
+        if (mySeq !== view.seq) return;
         view.rows = view.rows.concat(res.students);
         view.total = res.total_count;
         renderList();
       } catch (err) {
+        if (mySeq !== view.seq) return;
         listSlot.innerHTML = "";
         listSlot.appendChild(notice(err.message, "error"));
       }
@@ -283,9 +295,21 @@
     reload();
   }
 
+  function setBackgroundInert(isInert) {
+    ["header.site-header", "#main-content", "footer.site-footer"].forEach((sel) => {
+      const node = document.querySelector(sel);
+      if (node) node.inert = isInert;
+    });
+  }
+
   function closeProfile() {
     const open = document.getElementById("student-profile-modal");
-    if (open) open.remove();
+    if (open) {
+      const opener = open._opener;
+      open.remove();
+      setBackgroundInert(false);
+      if (opener && typeof opener.focus === "function" && document.contains(opener)) opener.focus();
+    }
   }
 
   function infoRow(label, value) {
@@ -300,12 +324,32 @@
 
   async function openProfile(summary, onChange) {
     closeProfile();
+    const opener = document.activeElement;
     const box = el("div", { class: "modal-box" }, el("div", { class: "modal-body", text: "…" }));
-    const scrim = el("div", { id: "student-profile-modal", class: "modal-scrim", role: "dialog", "aria-modal": "true" }, box);
+    const scrim = el("div", {
+      id: "student-profile-modal",
+      class: "modal-scrim",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-labelledby": "student-profile-title",
+    }, box);
+    scrim._opener = opener;
+    function onKey(e) {
+      if (!document.contains(scrim)) {
+        document.removeEventListener("keydown", onKey);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeProfile();
+      }
+    }
+    document.addEventListener("keydown", onKey);
     scrim.addEventListener("click", (e) => {
       if (e.target === scrim) closeProfile();
     });
     document.body.appendChild(scrim);
+    setBackgroundInert(true);
 
     async function setStatus(status) {
       try {
@@ -322,6 +366,7 @@
 
     try {
       const { student: s } = await api.request(`/api/school/students/${summary.application_id}`);
+      if (!document.contains(scrim)) return;
       const fit = s.fit;
       const answers = s.answers || {};
       const toLabels = (list, mapper) => (Array.isArray(list) ? list.map(mapper).join(", ") : "");
@@ -347,14 +392,15 @@
         })
       );
 
+      const closeBtn = el("button", { type: "button", class: "drawer-close-btn", "aria-label": t("sug_close") || "Close", text: "×", onClick: closeProfile });
       box.innerHTML = "";
       box.append(
         el("div", { class: "modal-head" }, [
           el("div", {}, [
             el("div", { class: "kicker", text: place(s.home_city, s.home_country) || s.program }),
-            el("h2", { style: "font-size:21px; margin-top:4px;", text: s.name }),
+            el("h2", { id: "student-profile-title", style: "font-size:21px; margin-top:4px;", text: s.name }),
           ]),
-          el("button", { type: "button", class: "drawer-close-btn", "aria-label": "×", text: "×", onClick: closeProfile }),
+          closeBtn,
         ]),
         el("div", { class: "modal-body" }, [
           el("ul", { class: "key-value-list" }, [
@@ -400,6 +446,7 @@
         ].filter(Boolean)),
         el("div", { class: "modal-foot" }, [feedback, el("div", { class: "profile-actions" }, actions)])
       );
+      closeBtn.focus();
     } catch (err) {
       box.innerHTML = "";
       box.appendChild(el("div", { class: "modal-body" }, notice(err.message, "error")));
@@ -424,7 +471,7 @@
       ])
     );
 
-    const chat = { threads: [], openId: null, lastCount: 0, messagesEl: null };
+    const chat = { threads: [], openId: null, lastCount: 0, messagesEl: null, seq: 0 };
 
     function selectThread(id) {
       chat.openId = id;
@@ -517,8 +564,10 @@
     // quiet = background refresh of the thread already on screen: only the messages change,
     // so a half-written reply and the keyboard focus are left alone.
     async function openThread(id, quiet = false) {
+      const mySeq = ++chat.seq;
       try {
         const res = await api.request(`/api/messages/threads/${id}`);
+        if (mySeq !== chat.seq) return;
         if (quiet && id === chat.openId && chat.messagesEl) {
           if (res.messages.length !== chat.lastCount) {
             const stick = nearBottom(chat.messagesEl);
@@ -526,8 +575,8 @@
             chat.lastCount = res.messages.length;
             if (stick) chat.messagesEl.scrollTop = chat.messagesEl.scrollHeight;
           }
-          loadThreads();
-          refreshUnread();
+          loadThreads().catch(() => {});
+          refreshUnread().catch(() => {});
           return;
         }
         selectThread(id);
@@ -543,9 +592,10 @@
           }, res.thread.can_write ? "" : t("msg_cannot_write"))
         );
         chat.messagesEl.scrollTop = chat.messagesEl.scrollHeight;
-        loadThreads();
-        refreshUnread();
+        loadThreads().catch(() => {});
+        refreshUnread().catch(() => {});
       } catch (err) {
+        if (mySeq !== chat.seq) return;
         pane.innerHTML = "";
         pane.appendChild(notice(err.message, "error"));
       }
@@ -740,7 +790,7 @@
     });
     uniInput.addEventListener("blur", () => setTimeout(() => { uniList.hidden = true; }, 120));
 
-    const view = { rows: [], total: 0, q: "" };
+    const view = { rows: [], total: 0, q: "", seq: 0 };
 
     function renderAccounts() {
       listSlot.innerHTML = "";
@@ -774,12 +824,15 @@
 
     async function loadAccounts(reset) {
       if (reset) view.rows = [];
+      const mySeq = ++view.seq;
       try {
         const res = await api.request(`/api/admin/schools${query({ q: view.q, limit: 25, offset: view.rows.length })}`);
+        if (mySeq !== view.seq) return;
         view.rows = view.rows.concat(res.school_accounts);
         view.total = res.total_count;
         renderAccounts();
       } catch (err) {
+        if (mySeq !== view.seq) return;
         listSlot.innerHTML = "";
         listSlot.appendChild(notice(err.message, "error"));
       }
@@ -796,7 +849,7 @@
             await navigator.clipboard.writeText(login);
             copy.textContent = t("adm_school_copied");
           } catch (_) {
-            copy.textContent = login;
+            copy.disabled = true;
           }
         },
       });

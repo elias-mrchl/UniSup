@@ -145,6 +145,16 @@ async function renderEuResults(container, filters, groupCodes) {
   }
 }
 
+function safeHttpUrl(raw) {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(String(raw).trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
 async function renderParcoursupResults(container, filters) {
   replace(container, notice(t("common.loading")));
   const params = new URLSearchParams({ limit: "20" });
@@ -156,22 +166,23 @@ async function renderParcoursupResults(container, filters) {
       replace(container, notice(t("explore.empty")));
       return;
     }
-    const rows = records.map((r) =>
-      h(
+    const rows = records.map((r) => {
+      const psHref = safeHttpUrl(r.lien_form_psup);
+      return h(
         "tr",
         {},
         h(
           "td",
           {},
-          r.lien_form_psup
-            ? h("a", { href: r.lien_form_psup, target: "_blank", rel: "noopener noreferrer", text: r.lib_for_voe_ins || r.fili || "—" })
+          psHref
+            ? h("a", { href: psHref, target: "_blank", rel: "noopener noreferrer", text: r.lib_for_voe_ins || r.fili || "—" })
             : r.lib_for_voe_ins || r.fili || "—",
         ),
         h("td", { text: r.g_ea_lib_vx || "—" }),
         h("td", { text: r.ville_etab || r.dep_lib || "—" }),
         h("td.num", { text: r.taux_acces_ens != null ? percent(r.taux_acces_ens) : "—" }),
-      ),
-    );
+      );
+    });
     replace(
       container,
       h(

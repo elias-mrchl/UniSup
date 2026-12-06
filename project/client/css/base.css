@@ -1545,7 +1545,11 @@ a:focus-visible {
 .account-menu button:hover,
 .account-menu button:focus-visible {
   background-color: var(--bg-muted);
-  outline: none;
+}
+
+.account-menu button:focus-visible {
+  outline: 2px solid var(--blue-primary);
+  outline-offset: -2px;
 }
 
 .account-rows {
@@ -2876,7 +2880,8 @@ a:focus-visible {
 }
 
 .lang-dd-search:focus {
-  outline: none;
+  outline: 2px solid var(--blue-primary);
+  outline-offset: 1px;
   border-color: var(--blue-primary) !important;
 }
 

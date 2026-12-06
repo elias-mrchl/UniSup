@@ -42,6 +42,35 @@ class DefaultAdminSecurityProof(unittest.TestCase):
             self.assertEqual(row["email"], "ops@example.edu")
             self.assertEqual(row["role"], "admin")
 
+    def test_promoting_existing_user_resets_password_and_revokes_tokens(self) -> None:
+        from project.server import auth
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = os.path.join(tmpdir, "promote_admin.db")
+            db.init_db(db_path, seed_universities=False)
+            with db.get_connection(db_path) as conn:
+                status, reg = auth.register_user(
+                    conn,
+                    {"email": "ops@example.edu", "password": "StudentOldPass123!"},
+                    "en",
+                )
+                self.assertEqual(status, 201)
+                old_token = reg["token"]
+                admin_service.ensure_admin_user(conn, "ops@example.edu", "StrongAdminPass123!")
+                self.assertIsNone(auth.get_user_by_token(conn, old_token))
+                old_login_status, _ = auth.login_user(
+                    conn,
+                    {"email": "ops@example.edu", "password": "StudentOldPass123!"},
+                    "en",
+                )
+                self.assertEqual(old_login_status, 401)
+                new_login_status, _ = auth.login_user(
+                    conn,
+                    {"email": "ops@example.edu", "password": "StrongAdminPass123!"},
+                    "en",
+                )
+                self.assertEqual(new_login_status, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

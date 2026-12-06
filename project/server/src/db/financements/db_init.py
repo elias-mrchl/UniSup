@@ -1,16 +1,22 @@
+from contextlib import contextmanager
 import sqlite3
 from pathlib import Path
-from typing import Optional
+from typing import Iterator, Optional
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "financements_universites_europe.db"
 SCHEMA_PATH = BASE_DIR / "schema.sql"
 
 
-def get_connection(db_path: Path = DB_PATH) -> sqlite3.Connection:
+@contextmanager
+def get_connection(db_path: Path = DB_PATH) -> Iterator[sqlite3.Connection]:
     conn = sqlite3.connect(db_path)
-    conn.execute("PRAGMA foreign_keys = ON;")
-    return conn
+    try:
+        conn.execute("PRAGMA foreign_keys = ON;")
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def init_db(db_path: Path = DB_PATH, schema_path: Path = SCHEMA_PATH) -> None:

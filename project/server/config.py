@@ -16,8 +16,9 @@ C_LIB_PATH = os.environ.get(
     str(BUILD_DIR / "libunisup_search.so"),
 )
 
-HOST = os.environ.get("UNISUP_HOST", "0.0.0.0")
+HOST = os.environ.get("UNISUP_HOST", "127.0.0.1")
 PORT = int(os.environ.get("UNISUP_PORT", "8000"))
+CORS_ORIGIN = os.environ.get("UNISUP_CORS_ORIGIN", "").strip()
 TOKEN_TTL_SECONDS = int(os.environ.get("UNISUP_TOKEN_TTL", str(7 * 24 * 3600)))
 # Used by demo_seed.py (feat/n3-front): set UNISUP_DEMO_DATA=0 to disable demo data there.
 DEMO_DATA = os.environ.get("UNISUP_DEMO_DATA", "1").lower() not in ("0", "false", "no")

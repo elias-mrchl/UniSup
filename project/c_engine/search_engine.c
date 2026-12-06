@@ -80,7 +80,11 @@ static int passes_pref_bounds(const criterion_val_t *val,
         return 1;
     if (val == NULL)
         return 1;
-    if (val->num_val < pref->min_bound || val->num_val > pref->max_bound)
+    if (!isfinite(val->num_val))
+        return 0;
+    if (isfinite(pref->min_bound) && val->num_val < pref->min_bound)
+        return 0;
+    if (isfinite(pref->max_bound) && val->num_val > pref->max_bound)
         return 0;
     return 1;
 }
@@ -88,9 +92,11 @@ static int passes_pref_bounds(const criterion_val_t *val,
 static double score_numeric(const criterion_val_t *val,
     const query_pref_t *pref)
 {
-    double span = pref->scale_span > 0.0 ? pref->scale_span : 100.0;
+    double span = (isfinite(pref->scale_span) && pref->scale_span > 0.0) ? pref->scale_span : 100.0;
     double diff = 0.0;
 
+    if (!isfinite(val->num_val) || !isfinite(pref->target_num))
+        return 0.5;
     if (pref->higher_is_better > 0) {
         if (val->num_val >= pref->target_num)
             return 1.0;
@@ -120,7 +126,7 @@ static double score_criterion(const criterion_val_t *val,
 static void accumulate_pref(score_acc_t *acc, const criterion_val_t *val,
     const query_pref_t *pref)
 {
-    if (pref->weight <= 0.0)
+    if (!isfinite(pref->weight) || pref->weight <= 0.0)
         return;
     if (val == NULL) {
         acc->unknown_weight += pref->weight;
@@ -180,9 +186,11 @@ static double compute_admission_prob(const university_item_t *uni,
     double logit = 0.0;
     double prob = 0.0;
 
-    if (uni->admission_unknown || rate <= 0.0)
+    if (uni->admission_unknown || !isfinite(rate) || rate <= 0.0)
         return ADMISSION_UNKNOWN;
-    if (grade <= 0.0)
+    if (!isfinite(grade) || grade <= 0.0)
+        return fmin(100.0, rate);
+    if (!isfinite(uni->min_grade))
         return fmin(100.0, rate);
     base = rate / 100.0;
     base = base < 0.05 ? 0.05 : base;

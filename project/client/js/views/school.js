@@ -129,10 +129,21 @@ function partnersSection(school) {
   );
 }
 
+function safeHttpUrl(raw) {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(String(raw).trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
 function renderSchool(container, school) {
   lastTitle = school.name;
   document.title = `${school.name} | UniSup`;
   const gradeValue = referenceGrade();
+  const websiteHref = safeHttpUrl(school.website);
   replace(
     container,
     h("a.back-link", { href: "/explore", "data-link": "", text: t("school.back") }),
@@ -146,8 +157,8 @@ function renderSchool(container, school) {
         class: school.is_public ? "badge-public" : "",
         text: school.is_public ? t("common.public") : t("common.private"),
       }),
-      school.website
-        ? h("a.text-link", { href: school.website, target: "_blank", rel: "noopener noreferrer", text: t("school.website") })
+      websiteHref
+        ? h("a.text-link", { href: websiteHref, target: "_blank", rel: "noopener noreferrer", text: t("school.website") })
         : null,
     ),
     school.summary ? h("p.school-summary", { text: school.summary }) : null,

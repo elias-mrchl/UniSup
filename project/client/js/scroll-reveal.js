@@ -1,19 +1,17 @@
 (function () {
-  let observer = null;
   let scrollRaf = 0;
   let tracked = [];
   let heroEl = null;
+  let heroContent = null;
+  let lastHeroValue = "";
   let cleanupFns = [];
 
   function prefersReducedMotion() {
+    if (document.documentElement.getAttribute("data-motion") === "off") return true;
     return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
 
   function destroy() {
-    if (observer) {
-      observer.disconnect();
-      observer = null;
-    }
     if (scrollRaf) {
       cancelAnimationFrame(scrollRaf);
       scrollRaf = 0;
@@ -91,9 +89,6 @@
   function setInitialState(el, vh) {
     classify(el, vh, window.scrollY);
   }
-
-  let heroContent = null;
-  let lastHeroValue = "";
 
   function updateHeroScroll() {
     if (!heroEl) return;

@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import re
 import sqlite3
 from typing import Any, Callable, Mapping, Optional
 
@@ -102,8 +103,12 @@ def pick_provider() -> Optional[Callable[[str, str], str]]:
     return None
 
 
+_MODEL_RE = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
+
+
 def ask_gemini(key: str, system: str, question: str) -> str:
-    model = os.environ.get("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
+    raw_model = os.environ.get("GEMINI_MODEL", "").strip()
+    model = raw_model if raw_model and _MODEL_RE.fullmatch(raw_model) else DEFAULT_GEMINI_MODEL
     resp = requests.post(
         GEMINI_URL.format(model=model),
         headers={"x-goog-api-key": key},
