@@ -8,6 +8,15 @@ labels them as indicative. A real dataset can replace this module at any time.
 import sqlite3
 from typing import Any
 
+_UNIV_LILLE = "Université de Lille"
+_SORBONNE = "Sorbonne Université"
+_CENTRALE_LILLE = "Centrale Lille"
+_EDHEC = "EDHEC Business School"
+_KU_LEUVEN = "KU Leuven"
+_POLIMI = "Politecnico di Milano"
+_TRINITY = "Trinity College Dublin"
+_UCPH = "University of Copenhagen"
+
 # Profession catalog: key -> (name_en, name_fr, sector_code)
 PROFESSIONS = {
     "software_engineer": ("Software engineer", "Ingénieur·e logiciel", "tech"),
@@ -38,7 +47,7 @@ PROFESSIONS = {
 # careers: (profession_key, example_employer, salary_start_eur, salary_5y_eur, employment_rate_6m)
 SCHOOLS: list[dict[str, Any]] = [
     {
-        "slug": "univ-lille", "name_en": "University of Lille", "name_fr": "Université de Lille",
+        "slug": "univ-lille", "name_en": "University of Lille", "name_fr": _UNIV_LILLE,
         "cc": "FR", "city": "Lille", "cat": "public_university", "public": True,
         "acceptance": 62, "min_grade": 11.0, "tuition": 178, "web": "https://www.univ-lille.fr",
         "col": 750, "emp": 84, "salary": 30000, "lang": "local_only", "erasmus": 450, "intl": 12,
@@ -47,10 +56,10 @@ SCHOOLS: list[dict[str, Any]] = [
         "summary_fr": "Grande université publique pluridisciplinaire au cœur des Hauts-de-France.",
         "careers": [("teacher", "Académie de Lille", 26000, 31000, 92), ("lawyer", "Cabinet Fidal", 32000, 45000, 78),
                     ("nurse", "CHU de Lille", 27000, 31000, 97)],
-        "partners": [("KU Leuven", "BE"), ("Universidad Complutense de Madrid", "ES")],
+        "partners": [(_KU_LEUVEN, "BE"), ("Universidad Complutense de Madrid", "ES")],
     },
     {
-        "slug": "sorbonne-universite", "name_en": "Sorbonne University", "name_fr": "Sorbonne Université",
+        "slug": "sorbonne-universite", "name_en": "Sorbonne University", "name_fr": _SORBONNE,
         "cc": "FR", "city": "Paris", "cat": "public_university", "public": True,
         "acceptance": 24, "min_grade": 14.5, "tuition": 178, "web": "https://www.sorbonne-universite.fr",
         "col": 1250, "emp": 86, "salary": 33000, "lang": "local_only", "erasmus": 520, "intl": 20,
@@ -62,7 +71,7 @@ SCHOOLS: list[dict[str, Any]] = [
         "partners": [("Humboldt-Universität zu Berlin", "DE"), ("Università di Bologna", "IT")],
     },
     {
-        "slug": "centrale-lille", "name_en": "Centrale Lille Institute", "name_fr": "Centrale Lille",
+        "slug": "centrale-lille", "name_en": "Centrale Lille Institute", "name_fr": _CENTRALE_LILLE,
         "cc": "FR", "city": "Villeneuve-d'Ascq", "cat": "engineering_school", "public": True,
         "acceptance": 14, "min_grade": 15.5, "tuition": 3500, "web": "https://centralelille.fr",
         "col": 700, "emp": 95, "salary": 43000, "lang": "bilingual", "erasmus": 160, "intl": 25,
@@ -71,10 +80,10 @@ SCHOOLS: list[dict[str, Any]] = [
         "summary_fr": "École d'ingénieurs publique sélective, très liée à l'industrie du Nord.",
         "careers": [("software_engineer", "OVHcloud", 42000, 58000, 94), ("energy_engineer", "EDF", 41000, 55000, 93),
                     ("consultant", "Capgemini Invent", 44000, 65000, 91)],
-        "partners": [("TU Delft", "NL"), ("Politecnico di Milano", "IT")],
+        "partners": [("TU Delft", "NL"), (_POLIMI, "IT")],
     },
     {
-        "slug": "edhec", "name_en": "EDHEC Business School", "name_fr": "EDHEC Business School",
+        "slug": "edhec", "name_en": _EDHEC, "name_fr": _EDHEC,
         "cc": "FR", "city": "Roubaix", "cat": "business_school", "public": False,
         "acceptance": 22, "min_grade": 14.0, "tuition": 14900, "web": "https://www.edhec.edu",
         "col": 700, "emp": 93, "salary": 45000, "lang": "english_taught", "erasmus": 290, "intl": 38,
@@ -83,7 +92,7 @@ SCHOOLS: list[dict[str, Any]] = [
         "summary_fr": "École de commerce privée à Lille-Roubaix, réputée en finance et entrepreneuriat.",
         "careers": [("financial_analyst", "BNP Paribas", 47000, 75000, 93), ("marketing_manager", "Decathlon", 40000, 58000, 90),
                     ("consultant", "Deloitte", 46000, 72000, 94)],
-        "partners": [("ESADE", "ES"), ("Trinity College Dublin", "IE")],
+        "partners": [("ESADE", "ES"), (_TRINITY, "IE")],
     },
     {
         "slug": "iut-lille", "name_en": "IUT of Lille", "name_fr": "IUT de Lille",
@@ -129,7 +138,7 @@ SCHOOLS: list[dict[str, Any]] = [
         "summary_fr": "Université technique de premier plan, forte en aérospatiale et génie civil.",
         "careers": [("civil_engineer", "Arcadis", 44000, 60000, 93), ("software_engineer", "ASML", 52000, 72000, 96),
                     ("energy_engineer", "Shell", 50000, 70000, 92)],
-        "partners": [("Centrale Lille", "FR"), ("Technische Universität München", "DE")],
+        "partners": [(_CENTRALE_LILLE, "FR"), ("Technische Universität München", "DE")],
     },
     {
         "slug": "uva", "name_en": "University of Amsterdam", "name_fr": "Université d'Amsterdam",
@@ -140,10 +149,10 @@ SCHOOLS: list[dict[str, Any]] = [
         "summary_en": "Large research university with many English-taught bachelor's programmes.",
         "summary_fr": "Grande université de recherche avec de nombreuses licences en anglais.",
         "careers": [("data_scientist", "Booking.com", 52000, 75000, 92), ("public_policy_officer", "European Medicines Agency", 42000, 56000, 80)],
-        "partners": [("Sorbonne Université", "FR"), ("University of Copenhagen", "DK")],
+        "partners": [(_SORBONNE, "FR"), (_UCPH, "DK")],
     },
     {
-        "slug": "ku-leuven", "name_en": "KU Leuven", "name_fr": "KU Leuven",
+        "slug": "ku-leuven", "name_en": _KU_LEUVEN, "name_fr": _KU_LEUVEN,
         "cc": "BE", "city": "Leuven", "cat": "public_university", "public": True,
         "acceptance": 80, "min_grade": 12.0, "tuition": 1100, "web": "https://www.kuleuven.be",
         "col": 900, "emp": 90, "salary": 38000, "lang": "bilingual", "erasmus": 480, "intl": 21,
@@ -151,7 +160,7 @@ SCHOOLS: list[dict[str, Any]] = [
         "summary_en": "Belgium's largest university, open admission with a demanding first year.",
         "summary_fr": "Plus grande université belge, accès ouvert mais première année exigeante.",
         "careers": [("biomedical_researcher", "UCB", 42000, 58000, 88), ("lawyer", "Linklaters Brussels", 45000, 70000, 85)],
-        "partners": [("Université de Lille", "FR"), ("Universität Wien", "AT")],
+        "partners": [(_UNIV_LILLE, "FR"), ("Universität Wien", "AT")],
     },
     {
         "slug": "tum", "name_en": "Technical University of Munich", "name_fr": "Université technique de Munich",
@@ -163,7 +172,7 @@ SCHOOLS: list[dict[str, Any]] = [
         "summary_fr": "Grande université technique allemande, gratuite pour les Européens hors frais de semestre.",
         "careers": [("mechanical_engineer", "BMW Group", 56000, 75000, 95), ("software_engineer", "Siemens", 55000, 74000, 95),
                     ("data_scientist", "Allianz", 57000, 80000, 93)],
-        "partners": [("TU Delft", "NL"), ("Politecnico di Milano", "IT")],
+        "partners": [("TU Delft", "NL"), (_POLIMI, "IT")],
     },
     {
         "slug": "hu-berlin", "name_en": "Humboldt University of Berlin", "name_fr": "Université Humboldt de Berlin",
@@ -174,7 +183,7 @@ SCHOOLS: list[dict[str, Any]] = [
         "summary_en": "Historic research university in central Berlin, strong in humanities and life sciences.",
         "summary_fr": "Université historique au centre de Berlin, forte en sciences humaines et du vivant.",
         "careers": [("research_scientist", "Max Planck Society", 45000, 55000, 80), ("web_developer", "Zalando", 50000, 68000, 90)],
-        "partners": [("Sorbonne Université", "FR")],
+        "partners": [(_SORBONNE, "FR")],
     },
     {
         "slug": "unibo", "name_en": "University of Bologna", "name_fr": "Université de Bologne",
@@ -185,10 +194,10 @@ SCHOOLS: list[dict[str, Any]] = [
         "summary_en": "The oldest university in Europe, with fees adjusted to family income.",
         "summary_fr": "La plus ancienne université d'Europe, frais ajustés aux revenus familiaux.",
         "careers": [("lawyer", "Bonelli Erede", 30000, 48000, 72), ("mechanical_engineer", "Ducati", 32000, 45000, 88)],
-        "partners": [("Sorbonne Université", "FR"), ("Universidade de Lisboa", "PT")],
+        "partners": [(_SORBONNE, "FR"), ("Universidade de Lisboa", "PT")],
     },
     {
-        "slug": "polimi", "name_en": "Politecnico di Milano", "name_fr": "École polytechnique de Milan",
+        "slug": "polimi", "name_en": _POLIMI, "name_fr": "École polytechnique de Milan",
         "cc": "IT", "city": "Milano", "cat": "engineering_school", "public": True,
         "acceptance": 45, "min_grade": 14.0, "tuition": 3900, "web": "https://www.polimi.it",
         "col": 1200, "emp": 93, "salary": 33000, "lang": "bilingual", "erasmus": 330, "intl": 22,
@@ -197,7 +206,7 @@ SCHOOLS: list[dict[str, Any]] = [
         "summary_fr": "Référence italienne en ingénierie, architecture et design.",
         "careers": [("architect", "Renzo Piano Building Workshop", 30000, 45000, 85), ("ux_designer", "Pirelli", 32000, 46000, 88),
                     ("mechanical_engineer", "Ferrari", 36000, 52000, 92)],
-        "partners": [("Centrale Lille", "FR"), ("Technische Universität München", "DE")],
+        "partners": [(_CENTRALE_LILLE, "FR"), ("Technische Universität München", "DE")],
     },
     {
         "slug": "ucm-madrid", "name_en": "Complutense University of Madrid", "name_fr": "Université Complutense de Madrid",
@@ -208,7 +217,7 @@ SCHOOLS: list[dict[str, Any]] = [
         "summary_en": "One of Spain's largest public universities, broad choice of degrees.",
         "summary_fr": "L'une des plus grandes universités publiques d'Espagne, très large offre.",
         "careers": [("doctor", "Hospital Gregorio Marañón", 30000, 48000, 95), ("teacher", "Comunidad de Madrid", 25000, 30000, 82)],
-        "partners": [("Université de Lille", "FR")],
+        "partners": [(_UNIV_LILLE, "FR")],
     },
     {
         "slug": "esade", "name_en": "ESADE Business School", "name_fr": "ESADE Business School",
@@ -219,7 +228,7 @@ SCHOOLS: list[dict[str, Any]] = [
         "summary_en": "Private business and law school in Barcelona with an international student body.",
         "summary_fr": "École privée de commerce et de droit à Barcelone, très internationale.",
         "careers": [("consultant", "McKinsey & Company", 55000, 90000, 94), ("marketing_manager", "Inditex", 36000, 52000, 90)],
-        "partners": [("EDHEC Business School", "FR")],
+        "partners": [(_EDHEC, "FR")],
     },
     {
         "slug": "ulisboa", "name_en": "University of Lisbon", "name_fr": "Université de Lisbonne",
@@ -233,7 +242,7 @@ SCHOOLS: list[dict[str, Any]] = [
         "partners": [("Università di Bologna", "IT")],
     },
     {
-        "slug": "tcd", "name_en": "Trinity College Dublin", "name_fr": "Trinity College Dublin",
+        "slug": "tcd", "name_en": _TRINITY, "name_fr": _TRINITY,
         "cc": "IE", "city": "Dublin", "cat": "public_university", "public": True,
         "acceptance": 33, "min_grade": 15.0, "tuition": 3000, "web": "https://www.tcd.ie",
         "col": 1500, "emp": 90, "salary": 40000, "lang": "english_taught", "erasmus": 200, "intl": 29,
@@ -241,10 +250,10 @@ SCHOOLS: list[dict[str, Any]] = [
         "summary_en": "Ireland's oldest university, teaching in English in a tech-driven job market.",
         "summary_fr": "Plus ancienne université irlandaise, en anglais, dans un bassin d'emploi tech.",
         "careers": [("software_engineer", "Stripe", 55000, 80000, 93), ("financial_analyst", "Citi", 45000, 68000, 90)],
-        "partners": [("EDHEC Business School", "FR")],
+        "partners": [(_EDHEC, "FR")],
     },
     {
-        "slug": "ucph", "name_en": "University of Copenhagen", "name_fr": "Université de Copenhague",
+        "slug": "ucph", "name_en": _UCPH, "name_fr": "Université de Copenhague",
         "cc": "DK", "city": "København", "cat": "public_university", "public": True,
         "acceptance": 40, "min_grade": 14.0, "tuition": 0, "web": "https://www.ku.dk",
         "col": 1350, "emp": 87, "salary": 52000, "lang": "bilingual", "erasmus": 300, "intl": 15,
@@ -263,7 +272,7 @@ SCHOOLS: list[dict[str, Any]] = [
         "summary_en": "One of the world's leading medical universities, free for EU students.",
         "summary_fr": "L'une des meilleures universités de médecine au monde, gratuite pour les Européens.",
         "careers": [("doctor", "Karolinska University Hospital", 50000, 72000, 98), ("biomedical_researcher", "AstraZeneca", 48000, 65000, 90)],
-        "partners": [("University of Copenhagen", "DK")],
+        "partners": [(_UCPH, "DK")],
     },
     {
         "slug": "aalto", "name_en": "Aalto University", "name_fr": "Université Aalto",
@@ -285,7 +294,7 @@ SCHOOLS: list[dict[str, Any]] = [
         "summary_en": "Huge, nearly free public university in one of Europe's most liveable cities.",
         "summary_fr": "Immense université publique quasi gratuite, dans l'une des villes les plus agréables d'Europe.",
         "careers": [("public_policy_officer", "OSCE", 46000, 60000, 76), ("teacher", "Bildungsdirektion Wien", 38000, 45000, 88)],
-        "partners": [("KU Leuven", "BE")],
+        "partners": [(_KU_LEUVEN, "BE")],
     },
     {
         "slug": "uned", "name_en": "UNED Open University", "name_fr": "UNED, université à distance",

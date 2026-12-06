@@ -15,6 +15,7 @@ APPLICATION_WITHDRAW = re.compile(r"^/api/applications/(\d+)/withdraw$")
 SCHOOL_STUDENT = re.compile(r"^/api/school/students/(\d+)$")
 THREAD = re.compile(r"^/api/messages/threads/(\d+)$")
 THREAD_MESSAGES = re.compile(r"^/api/messages/threads/(\d+)/messages$")
+_PATH_ADMIN_SCHOOLS = "/api/admin/schools"
 
 Response = tuple[int, dict[str, Any]]
 
@@ -41,7 +42,7 @@ def _get(conn, path: str, query, user, lang: str) -> Optional[Response]:
         return messaging_service.get_thread(conn, user, int(m.group(1)), _query_int(query, "before_id"), lang)
     if path == "/api/messages/unread":
         return messaging_service.unread_count(conn, user, lang)
-    if path == "/api/admin/schools":
+    if path == _PATH_ADMIN_SCHOOLS:
         if user.get("role") != "admin":
             return 403, {"error": msg("forbidden", lang)}
         return school_service.list_school_accounts(conn, query, lang)
@@ -61,7 +62,7 @@ def _post(conn, path: str, payload, user, lang: str) -> Optional[Response]:
         return messaging_service.start_thread(conn, user, payload, lang)
     if m := THREAD_MESSAGES.match(path):
         return messaging_service.post_message(conn, user, int(m.group(1)), payload, lang)
-    if path == "/api/admin/schools":
+    if path == _PATH_ADMIN_SCHOOLS:
         if user.get("role") != "admin":
             return 403, {"error": msg("forbidden", lang)}
         return school_service.create_school_account(
@@ -90,7 +91,7 @@ def handle(
     user: Optional[Mapping[str, Any]],
     lang: str,
 ) -> Optional[Response]:
-    if not path.startswith(("/api/applications", "/api/school/", "/api/messages", "/api/admin/schools")):
+    if not path.startswith(("/api/applications", "/api/school/", "/api/messages", _PATH_ADMIN_SCHOOLS)):
         return None
     if user is None:
         return 401, {"error": msg("unauthorized", lang)}

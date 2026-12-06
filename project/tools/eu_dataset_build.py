@@ -386,6 +386,8 @@ def dedupe(records: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
 # ETER ships one row per institution and reference year; the latest year wins.
 # Codes as documented in the ETER handbook.
 _ETER_COUNTRY = {"EL": "GR", "UK": "GB"}
+_ETER_COL_COUNTRY = "Country Code"
+_ETER_COL_YEAR = "Reference year"
 _ETER_MISSING = {"", "m", "a", "x", "xc", "xr", "c", "s", "n", "nc"}
 # Legal status: 0 public, 1 private, 2 private but government-dependent (Dutch
 # hogescholen, UK universities...). Students pay the statutory fee at the last
@@ -461,7 +463,7 @@ def _eter_website(url: str) -> str:
 
 
 def _parse_eter_row(row: dict[str, str], last_year: dict[str, str]) -> Optional[dict[str, Any]]:
-    cc = _ETER_COUNTRY.get(row["Country Code"], row["Country Code"])
+    cc = _ETER_COUNTRY.get(row[_ETER_COL_COUNTRY], row[_ETER_COL_COUNTRY])
     if cc not in COUNTRIES:
         return None
     parts = [_eter_num(row.get("Total students enrolled ISCED 5-7", "")), _eter_num(row.get("Total students enrolled at ISCED 8", ""))]
@@ -486,7 +488,7 @@ def _parse_eter_row(row: dict[str, str], last_year: dict[str, str]) -> Optional[
         "students": students,
         "founded": int(founded) if founded and 900 < founded < 2100 else None,
         "fields": _eter_fields(row),
-        "current": row["Reference year"] == last_year[row["Country Code"]],
+        "current": row[_ETER_COL_YEAR] == last_year[row[_ETER_COL_COUNTRY]],
     }
 
 
@@ -498,11 +500,11 @@ def load_eter(path: Path) -> list[dict[str, Any]]:
     with path.open(encoding="utf-8-sig", newline="") as fh:
         for row in csv.DictReader(fh, delimiter=";"):
             key = row.get("ETER ID") or ""
-            if key and (key not in latest or row["Reference year"] > latest[key]["Reference year"]):
+            if key and (key not in latest or row[_ETER_COL_YEAR] > latest[key][_ETER_COL_YEAR]):
                 latest[key] = row
     last_year: dict[str, str] = defaultdict(str)
     for row in latest.values():
-        last_year[row["Country Code"]] = max(last_year[row["Country Code"]], row["Reference year"])
+        last_year[row[_ETER_COL_COUNTRY]] = max(last_year[row[_ETER_COL_COUNTRY]], row[_ETER_COL_YEAR])
     return [parsed for row in latest.values() if (parsed := _parse_eter_row(row, last_year)) is not None]
 
 

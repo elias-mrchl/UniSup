@@ -15,14 +15,16 @@ from typing import Optional
 
 from . import auth, db
 
+_BSC_INFORMATICS = "B.Sc. Informatics"
+
 DEMO_STUDENTS = [
     # name, country, city, grade /20, budget, fields, diplomas, status, program
-    ("Lena Hoffmann", "DE", "Köln", 16.5, 1500, ["cs_ai", "engineering"], ["Licence"], "applied", "B.Sc. Informatics"),
-    ("Marta Kowalska", "PL", "Kraków", 17.2, 800, ["cs_ai"], ["Licence"], "accepted", "B.Sc. Informatics"),
+    ("Lena Hoffmann", "DE", "Köln", 16.5, 1500, ["cs_ai", "engineering"], ["Licence"], "applied", _BSC_INFORMATICS),
+    ("Marta Kowalska", "PL", "Kraków", 17.2, 800, ["cs_ai"], ["Licence"], "accepted", _BSC_INFORMATICS),
     ("Mateo García", "ES", "Sevilla", 14.1, 2500, ["engineering"], ["Ecole d'Ingénieur"], "applied", "B.Sc. Mechanical Engineering"),
-    ("Chloé Martin", "FR", "Lille", 15.3, 3000, ["sciences", "cs_ai"], ["Licence"], "applied", "B.Sc. Informatics"),
+    ("Chloé Martin", "FR", "Lille", 15.3, 3000, ["sciences", "cs_ai"], ["Licence"], "applied", _BSC_INFORMATICS),
     ("Giulia Rossi", "IT", "Milano", 12.8, 1200, ["business"], ["Licence"], "rejected", "B.Sc. Management"),
-    ("Jonas Virtanen", "FI", "Tampere", 18.0, 500, ["cs_ai", "sciences"], ["Licence"], "accepted", "B.Sc. Informatics"),
+    ("Jonas Virtanen", "FI", "Tampere", 18.0, 500, ["cs_ai", "sciences"], ["Licence"], "accepted", _BSC_INFORMATICS),
 ]
 DEMO_PREFS = (
     ("tuition_annual_eur", {"target_num": 1000.0, "weight": 2.0}),

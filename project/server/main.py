@@ -31,6 +31,11 @@ from .textnorm import fold
 
 
 MAX_JSON_BODY_BYTES = 1_048_576
+_PATH_AUTH_ME = "/api/auth/me"
+_PATH_UNIS_PREFIX = "/api/universities/"
+_PATH_PSUP_PREFIX = "/api/gov/parcoursup"
+_ERR_ADMIN_REQUIRED = "Admin role required"
+_HDR_CONTENT_LENGTH = "Content-Length"
 _HTML_CSP = (
     "default-src 'self'; "
     "script-src 'self' 'sha256-TTVT59N0A1LP/lxV1rxh8dJjcvcergyr/Z3rgjzfR/M=' https://unpkg.com; "
@@ -97,14 +102,14 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header(_HDR_CONTENT_LENGTH, str(len(body)))
         self._send_cors_headers()
         self._send_security_headers(is_api=True)
         self.end_headers()
         self.wfile.write(body)
 
     def _read_json(self) -> Optional[dict[str, Any]]:
-        raw_len = self.headers.get("Content-Length", "0") or "0"
+        raw_len = self.headers.get(_HDR_CONTENT_LENGTH, "0") or "0"
         try:
             length = int(raw_len)
         except ValueError:
@@ -135,7 +140,7 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
         data = target.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(data)))
+        self.send_header(_HDR_CONTENT_LENGTH, str(len(data)))
         self._send_security_headers(is_html=(mime == "text/html"))
         self.end_headers()
         self.wfile.write(data)
@@ -179,7 +184,7 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
     def do_OPTIONS(self) -> None:
         # CORS pre-flight: a 204 must not carry a body (it corrupts HTTP/1.1 keep-alive).
         self.send_response(204)
-        self.send_header("Content-Length", "0")
+        self.send_header(_HDR_CONTENT_LENGTH, "0")
         self._send_cors_headers()
         self.send_header("Access-Control-Max-Age", "600")
         self._send_security_headers()
@@ -190,7 +195,7 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
             self._send_json(401, {"error": msg("unauthorized", lang)})
             return False
         if admin and user.get("role") != "admin":
-            self._send_json(403, {"error": "Admin role required"})
+            self._send_json(403, {"error": _ERR_ADMIN_REQUIRED})
             return False
         return True
 
@@ -223,7 +228,7 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
             self._send_json(200, gov_api_service.get_parcoursup_sync_status(conn))
             return True
         try:
-            limit = max(1, min(int(query.get("limit", ["20" if path != "/api/gov/parcoursup" else "10"])[0]), 100))
+            limit = max(1, min(int(query.get("limit", ["20" if path != _PATH_PSUP_PREFIX else "10"])[0]), 100))
             offset = max(0, int(query.get("offset", ["0"])[0]))
         except ValueError:
             self._send_json(400, {"error": msg("bad_request", lang)})
@@ -238,7 +243,7 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/gov/parcoursup/specialties":
             self._send_json(200, gov_api_service.query_local_specialties(conn, limit=limit, offset=offset, q=q_text))
             return True
-        if path == "/api/gov/parcoursup":
+        if path == _PATH_PSUP_PREFIX:
             pub_raw = query.get("is_public", [None])[0]
             fallback_raw = query.get("remote_fallback", ["1"])[0]
             self._send_json(
@@ -290,7 +295,7 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
         self._send_json(200, admin_service.list_users(conn, q=query.get("q", [None])[0], limit=limit, offset=offset))
 
     def _get_university_by_path(self, conn: sqlite3.Connection, path: str, lang: str) -> None:
-        raw_id = path.removeprefix("/api/universities/").strip("/")
+        raw_id = path.removeprefix(_PATH_UNIS_PREFIX).strip("/")
         detail = university_service.get_university_detail(conn, int(raw_id), lang) if raw_id.isdigit() else None
         self._send_json(200 if detail else 404, {"university": detail} if detail else {"error": msg("not_found", lang)})
 
@@ -321,7 +326,7 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
             public_get[path]()
             return True
         auth_get = {
-            "/api/auth/me": lambda u: self._send_json(200, {"user": u}),
+            _PATH_AUTH_ME: lambda u: self._send_json(200, {"user": u}),
             "/api/preferences": lambda u: self._send_json(200, criteria_service.get_user_preferences(conn, int(u["id"]))),
             "/api/wishlist": lambda u: self._get_wishlist(conn, u, lang),
         }
@@ -336,10 +341,10 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/admin/users":
             self._get_admin_users(conn, query, user, lang)
             return True
-        if path.startswith("/api/universities/"):
+        if path.startswith(_PATH_UNIS_PREFIX):
             self._get_university_by_path(conn, path, lang)
             return True
-        return self._get_parcoursup(conn, path, query, lang) if path.startswith("/api/gov/parcoursup") else False
+        return self._get_parcoursup(conn, path, query, lang) if path.startswith(_PATH_PSUP_PREFIX) else False
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
@@ -446,7 +451,7 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(status, body)
                 return
 
-            if parsed.path == "/api/auth/me":
+            if parsed.path == _PATH_AUTH_ME:
                 status, body = auth.update_profile(conn, int(user["id"]), payload, lang)
                 self._send_json(status, body)
                 return
@@ -477,7 +482,7 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(401, {"error": msg("unauthorized", lang)})
                 return
 
-            if path == "/api/auth/me":
+            if path == _PATH_AUTH_ME:
                 payload = self._read_json()
                 if payload is None:
                     self._send_json(400, {"error": msg("invalid_json", lang)})
@@ -495,11 +500,11 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(status, body)
                 return
 
-            if path.startswith("/api/universities/"):
+            if path.startswith(_PATH_UNIS_PREFIX):
                 if user.get("role") != "admin":
-                    self._send_json(403, {"error": "Admin role required"})
+                    self._send_json(403, {"error": _ERR_ADMIN_REQUIRED})
                     return
-                raw_id = path.removeprefix("/api/universities/").strip("/")
+                raw_id = path.removeprefix(_PATH_UNIS_PREFIX).strip("/")
                 if not raw_id.isdigit():
                     self._send_json(404, {"error": msg("not_found", lang)})
                     return
@@ -522,7 +527,7 @@ class UniSupRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(401, {"error": msg("unauthorized", lang)})
                 return
             if user.get("role") != "admin":
-                self._send_json(403, {"error": "Admin role required"})
+                self._send_json(403, {"error": _ERR_ADMIN_REQUIRED})
                 return
             payload = self._read_json()
             if payload is None:

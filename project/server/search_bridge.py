@@ -284,6 +284,7 @@ class CSearchResult(ctypes.Structure):
 _C_LIB: Optional[ctypes.CDLL] = None
 _BUILD_LOCK = threading.Lock()
 _BUILD_ATTEMPTED = False
+_C_ENGINE_SRC = "search_engine.c"
 
 
 def _try_build_c_engine() -> None:
@@ -295,13 +296,13 @@ def _try_build_c_engine() -> None:
         _BUILD_ATTEMPTED = True
         engine_dir = config.PROJECT_ROOT / "c_engine"
         compiler = shutil.which("gcc") or shutil.which("cc")
-        if not compiler or not (engine_dir / "search_engine.c").is_file():
+        if not compiler or not (engine_dir / _C_ENGINE_SRC).is_file():
             return
         out = Path(config.C_LIB_PATH)
         try:
             out.parent.mkdir(parents=True, exist_ok=True)
             subprocess.run(
-                [compiler, "-O2", "-std=c11", "-fPIC", "-shared", str(engine_dir / "search_engine.c"), "-o", str(out), "-lm"],
+                [compiler, "-O2", "-std=c11", "-fPIC", "-shared", str(engine_dir / _C_ENGINE_SRC), "-o", str(out), "-lm"],
                 check=True,
                 capture_output=True,
                 timeout=120,
@@ -315,7 +316,7 @@ def _c_engine_stale(lib_path: Path) -> bool:
         return True
     lib_mtime = lib_path.stat().st_mtime
     engine_dir = config.PROJECT_ROOT / "c_engine"
-    for src in ("search_engine.c", "search_engine.h"):
+    for src in (_C_ENGINE_SRC, "search_engine.h"):
         src_path = engine_dir / src
         if src_path.is_file() and src_path.stat().st_mtime > lib_mtime:
             return True

@@ -17,6 +17,9 @@ import requests
 _DATASET_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,120}$")
 _YEAR_RE = re.compile(r"^\d{4}$")
 _COUNTRY_CODE_RE = re.compile(r"^[A-Za-z]{2}$")
+_SQL_AND = " AND "
+_SQL_TRUE = "1 = 1"
+_PSUP_LABEL = "Parcoursup"
 
 
 def _odsql_escape(value: str) -> str:
@@ -83,7 +86,7 @@ def fetch_parcoursup_records(
         safe_q = _odsql_escape(q)
         clauses.append(f'search("{safe_q}")')
     if clauses:
-        params["where"] = " AND ".join(clauses)
+        params["where"] = _SQL_AND.join(clauses)
 
     response = requests.get(
         PARCOURSUP_API_URL,
@@ -595,8 +598,8 @@ def _upsert_parcoursup_university(
     seats = sum(_to_int(rec.get("capa_fin")) or 0 for rec in grp)
     sess = str(first.get("session") or "").strip()
     dep_code = str(first.get("dep") or "").strip()
-    summary_en = f"Parcoursup {sess} · {len(grp)} program(s) ({', '.join(tracks)}) · {seats} seats · {city} ({dep_code})."
-    summary_fr = f"Parcoursup {sess} · {len(grp)} formation(s) ({', '.join(tracks)}) · {seats} places · {city} ({dep_code})."
+    summary_en = f"{_PSUP_LABEL} {sess} · {len(grp)} program(s) ({', '.join(tracks)}) · {seats} seats · {city} ({dep_code})."
+    summary_fr = f"{_PSUP_LABEL} {sess} · {len(grp)} formation(s) ({', '.join(tracks)}) · {seats} places · {city} ({dep_code})."
 
     slug = f"psup-{uai.lower()}"
     name_city_key = (_norm_text(inst_name), _norm_text(city))
@@ -909,7 +912,7 @@ def _build_carto_tuple(
         cat = "vocational_alternance" if has_app else ("public_university" if is_public else "private_university")
         uni_id = _ensure_institution_for_uai(
             conn, uai, name, commune, is_public, cat, etab_url or fiche_url,
-            f"Parcoursup {yr} · {commune}", by_slug, fr_by_name_city, cat_map,
+            f"{_PSUP_LABEL} {yr} · {commune}", by_slug, fr_by_name_city, cat_map,
         )
         if yr == latest_year:
             info = uai_enrich.setdefault(uni_id, {"url": "", "internat": False, "app": False, "amg": False})
@@ -1043,7 +1046,7 @@ def _build_apprenticeship_tuple(
     if uai:
         uni_id = _ensure_institution_for_uai(
             conn, uai, inst_name, city, is_public, "vocational_alternance", url,
-            f"Parcoursup Apprentissage {sess} · {city}", by_slug, fr_by_name_city, cat_map,
+            f"{_PSUP_LABEL} Apprentissage {sess} · {city}", by_slug, fr_by_name_city, cat_map,
         )
         alt_unis.add(uni_id)
 
@@ -1360,7 +1363,7 @@ def _build_local_parcoursup_where(
     cod_uai: str | None,
     session: str | None,
 ) -> tuple[str, list[Any]]:
-    clauses = ["1 = 1"]
+    clauses = [_SQL_TRUE]
     params: list[Any] = []
     if session and session.strip().lower() != "all":
         clauses.append("session = ?")
@@ -1386,7 +1389,7 @@ def _build_local_parcoursup_where(
     if cod_uai and cod_uai.strip():
         clauses.append("cod_uai = ?")
         params.append(cod_uai.strip())
-    return " AND ".join(clauses), params
+    return _SQL_AND.join(clauses), params
 
 
 def query_local_parcoursup(
@@ -1447,7 +1450,7 @@ def _build_remote_parcoursup_where(
         where_parts.append('contrat_etab = "Public"' if int(is_public) == 1 else 'contrat_etab != "Public"')
     if cod_uai and cod_uai.strip():
         where_parts.append(f'cod_uai = "{_odsql_escape(cod_uai.strip())}"')
-    return " AND ".join(where_parts) if where_parts else None
+    return _SQL_AND.join(where_parts) if where_parts else None
 
 
 def query_parcoursup_with_fallback(
@@ -1520,7 +1523,7 @@ def query_local_cartography(
     etab_uai: str | None = None,
 ) -> dict[str, Any]:
     """Query locally stored Parcoursup cartography rows from SQLite."""
-    clauses = ["1 = 1"]
+    clauses = [_SQL_TRUE]
     params: list[Any] = []
     if q and q.strip():
         like = f"%{q.strip()}%"
@@ -1529,7 +1532,7 @@ def query_local_cartography(
     if etab_uai and etab_uai.strip():
         clauses.append("etab_uai = ?")
         params.append(etab_uai.strip())
-    where_sql = " AND ".join(clauses)
+    where_sql = _SQL_AND.join(clauses)
     total = conn.execute(f"SELECT COUNT(*) FROM parcoursup_cartography WHERE {where_sql}", params).fetchone()[0]
     rows = conn.execute(
         f"SELECT * FROM parcoursup_cartography WHERE {where_sql} ORDER BY annee DESC, id ASC LIMIT ? OFFSET ?",
@@ -1547,7 +1550,7 @@ def query_local_apprenticeships(
     cod_uai: str | None = None,
 ) -> dict[str, Any]:
     """Query locally stored Parcoursup apprenticeship rows from SQLite."""
-    clauses = ["1 = 1"]
+    clauses = [_SQL_TRUE]
     params: list[Any] = []
     if q and q.strip():
         like = f"%{q.strip()}%"
@@ -1556,7 +1559,7 @@ def query_local_apprenticeships(
     if cod_uai and cod_uai.strip():
         clauses.append("cod_uai = ?")
         params.append(cod_uai.strip())
-    where_sql = " AND ".join(clauses)
+    where_sql = _SQL_AND.join(clauses)
     total = conn.execute(f"SELECT COUNT(*) FROM parcoursup_apprenticeships WHERE {where_sql}", params).fetchone()[0]
     rows = conn.execute(
         f"""
@@ -1578,13 +1581,13 @@ def query_local_specialties(
     q: str | None = None,
 ) -> dict[str, Any]:
     """Query locally stored Parcoursup high-school specialty (doublette) stats from SQLite."""
-    clauses = ["1 = 1"]
+    clauses = [_SQL_TRUE]
     params: list[Any] = []
     if q and q.strip():
         like = f"%{q.strip()}%"
         clauses.append("(doublette LIKE ? OR formation LIKE ? OR regroupement LIKE ?)")
         params.extend([like, like, like])
-    where_sql = " AND ".join(clauses)
+    where_sql = _SQL_AND.join(clauses)
     total = conn.execute(f"SELECT COUNT(*) FROM parcoursup_specialties WHERE {where_sql}", params).fetchone()[0]
     rows = conn.execute(
         f"""

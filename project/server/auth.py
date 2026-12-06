@@ -25,6 +25,7 @@ _DUMMY_SALT = "0" * 32
 _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
 _MAX_FAILED_LOGINS = 10
 _LOCKOUT_WINDOW_SECONDS = 300
+_SELECT_USER_BY_ID = "SELECT * FROM users WHERE id = ?"
 _FAILED_LOGINS_LOCK = threading.Lock()
 _FAILED_LOGINS: dict[str, list[float]] = {}
 
@@ -209,7 +210,7 @@ def register_user(
     token, expires_at = _issue_token(conn, user_id)
     conn.commit()
 
-    user_row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    user_row = conn.execute(_SELECT_USER_BY_ID, (user_id,)).fetchone()
     return 201, {
         "token": token,
         "token_type": "Bearer",
@@ -312,7 +313,7 @@ def update_profile(
         conn.execute(f"UPDATE users SET {assignments} WHERE id = ?", (*fields.values(), user_id))
         conn.commit()
 
-    row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    row = conn.execute(_SELECT_USER_BY_ID, (user_id,)).fetchone()
     return 200, {"user": _serialize_user(row)}
 
 
@@ -324,7 +325,7 @@ def change_password(
     lang: str,
 ) -> tuple[int, dict[str, Any]]:
     """Replace the password and sign out every other session of this user."""
-    row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    row = conn.execute(_SELECT_USER_BY_ID, (user_id,)).fetchone()
     if not _check_password(row, str(payload.get("current_password") or "")):
         return 403, {"error": msg("wrong_password", lang)}
 
@@ -354,7 +355,7 @@ def delete_account(
     lang: str,
 ) -> tuple[int, dict[str, Any]]:
     """Delete the user; tokens and preferences go with it (ON DELETE CASCADE)."""
-    row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    row = conn.execute(_SELECT_USER_BY_ID, (user_id,)).fetchone()
     if not _check_password(row, str(payload.get("password") or "")):
         return 403, {"error": msg("wrong_password", lang)}
     conn.execute("DELETE FROM users WHERE id = ?", (user_id,))

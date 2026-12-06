@@ -10,30 +10,32 @@ from .forbidden_words import seed_forbidden_words
 from .seed_data import seed_initial_metadata
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
+_DDL_TEXT_EMPTY = "TEXT NOT NULL DEFAULT ''"
+_DDL_INT_NULL = "INTEGER DEFAULT NULL"
 
 # Columns added to existing tables after the first release. executescript() only
 # creates *missing tables*, so databases created by an older version need these
 # ALTERs. Keep in sync with schema.sql.
 USER_EXTRA_COLUMNS = {
     "onboarding_answers_json": "TEXT NOT NULL DEFAULT '{}'",
-    "university_id": "INTEGER DEFAULT NULL",
+    "university_id": _DDL_INT_NULL,
 }
 UNIVERSITY_EXTRA_COLUMNS = {
-    "region": "TEXT NOT NULL DEFAULT ''",
+    "region": _DDL_TEXT_EMPTY,
     "lat": "REAL DEFAULT NULL",
     "lon": "REAL DEFAULT NULL",
     "source": "TEXT NOT NULL DEFAULT 'curated'",
-    "external_id": "TEXT NOT NULL DEFAULT ''",
-    "ror_id": "TEXT NOT NULL DEFAULT ''",
-    "wikidata_id": "TEXT NOT NULL DEFAULT ''",
-    "students": "INTEGER DEFAULT NULL",
-    "research_works": "INTEGER DEFAULT NULL",
+    "external_id": _DDL_TEXT_EMPTY,
+    "ror_id": _DDL_TEXT_EMPTY,
+    "wikidata_id": _DDL_TEXT_EMPTY,
+    "students": _DDL_INT_NULL,
+    "research_works": _DDL_INT_NULL,
     "field_profile_json": "TEXT NOT NULL DEFAULT '{}'",
     "has_admission_data": "INTEGER NOT NULL DEFAULT 1",
     "tuition_is_estimate": "INTEGER NOT NULL DEFAULT 0",
     "sector_known": "INTEGER NOT NULL DEFAULT 1",
-    "city_norm": "TEXT NOT NULL DEFAULT ''",
-    "search_text": "TEXT NOT NULL DEFAULT ''",
+    "city_norm": _DDL_TEXT_EMPTY,
+    "search_text": _DDL_TEXT_EMPTY,
 }
 # Indexes on the columns above must be created *after* the migration.
 POST_MIGRATION_INDEXES = (

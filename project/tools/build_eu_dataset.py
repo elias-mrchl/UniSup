@@ -86,6 +86,11 @@ PLACES_URL = "https://raw.githubusercontent.com/lutangar/cities.json/master/citi
 DEFAULT_PLACES_OUT = PROJECT_ROOT / "data" / "eu_places.json.gz"
 # Full ETER dump published by the ETER consortium on Zenodo (CC BY 4.0).
 ETER_URL = "https://zenodo.org/api/records/7871040/files/ETER_fullDump_27042023.csv/content"
+_HDR_USER_AGENT = "User-Agent"
+_CITIES_JSON = "cities.json"
+_PARAM_PER_PAGE = "per-page"
+_OPENALEX_LOG = "[openalex]"
+_ENC_UTF8 = "utf-8"
 
 
 def _countries() -> list[str]:
@@ -96,7 +101,7 @@ def _countries() -> list[str]:
 
 def _get_json(url: str, *, params: dict[str, Any] | None = None, headers: dict[str, str] | None = None,
               tries: int = 6, wait_on_429: float = 20.0, timeout: int = 90) -> dict[str, Any]:
-    hdrs = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    hdrs = {_HDR_USER_AGENT: USER_AGENT, "Accept": "application/json"}
     hdrs.update(headers or {})
     last: Exception | None = None
     for attempt in range(tries):
@@ -169,7 +174,7 @@ def _fetch_openalex_country(cc: str, target: Path) -> None:
             OPENALEX_URL,
             params={
                 "filter": f"country_code:{cc},type:education",
-                "per-page": 200,
+                _PARAM_PER_PAGE: 200,
                 "select": OPENALEX_SELECT,
                 "sort": "works_count:desc",
                 "page": page,
@@ -186,14 +191,14 @@ def _fetch_openalex_country(cc: str, target: Path) -> None:
         time.sleep(0.2)
     rows = list(by_id.values())
     if len(rows) < expected:
-        print(f"[openalex] {cc}: WARNING got {len(rows)} of {expected} (unstable paging); re-run to retry", flush=True)
+        print(f"{_OPENALEX_LOG} {cc}: WARNING got {len(rows)} of {expected} (unstable paging); re-run to retry", flush=True)
         return
     tmp = target.with_suffix(".tmp")
-    with tmp.open("w", encoding="utf-8") as fh:
+    with tmp.open("w", encoding=_ENC_UTF8) as fh:
         for r in rows:
             fh.write(json.dumps(r, ensure_ascii=False) + "\n")
     tmp.replace(target)
-    print(f"[openalex] {cc}: {len(rows)} institutions", flush=True)
+    print(f"{_OPENALEX_LOG} {cc}: {len(rows)} institutions", flush=True)
 
 
 def fetch_openalex(raw_dir: Path, countries: Iterable[str]) -> None:
@@ -202,7 +207,7 @@ def fetch_openalex(raw_dir: Path, countries: Iterable[str]) -> None:
     for cc in countries:
         target = out_dir / f"{cc}.jsonl"
         if target.exists() and target.stat().st_size > 0:
-            print(f"[openalex] {cc}: cached", flush=True)
+            print(f"{_OPENALEX_LOG} {cc}: cached", flush=True)
             continue
         _fetch_openalex_country(cc, target)
 
@@ -210,7 +215,7 @@ def fetch_openalex(raw_dir: Path, countries: Iterable[str]) -> None:
 def load_openalex(raw_dir: Path) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for path in sorted((raw_dir / "openalex").glob("*.jsonl")):
-        with path.open(encoding="utf-8") as fh:
+        with path.open(encoding=_ENC_UTF8) as fh:
             rows.extend(json.loads(line) for line in fh if line.strip())
     return rows
 
@@ -264,7 +269,7 @@ def fetch_wikidata(raw_dir: Path, pause: float = WIKIDATA_PAUSE_SECONDS) -> None
         for b in bindings:
             slim.append({k: v.get("value", "") for k, v in b.items()})
         tmp = target.with_suffix(".tmp")
-        tmp.write_text(json.dumps(slim, ensure_ascii=False), encoding="utf-8")
+        tmp.write_text(json.dumps(slim, ensure_ascii=False), encoding=_ENC_UTF8)
         tmp.replace(target)
         print(f"[wikidata] batch {idx + 1}/{len(batches)}: {len(slim)} entities", flush=True)
         if idx < len(batches) - 1:
@@ -274,7 +279,7 @@ def fetch_wikidata(raw_dir: Path, pause: float = WIKIDATA_PAUSE_SECONDS) -> None
 def load_wikidata(raw_dir: Path) -> dict[str, dict[str, str]]:
     out: dict[str, dict[str, str]] = {}
     for path in sorted((raw_dir / "wikidata").glob("batch_*.json")):
-        for row in json.loads(path.read_text(encoding="utf-8")):
+        for row in json.loads(path.read_text(encoding=_ENC_UTF8)):
             qid = str(row.get("item", "")).rsplit("/", 1)[-1]
             if qid:
                 out[qid] = row
@@ -293,11 +298,11 @@ def _fetch_subfield_map(raw_dir: Path) -> dict[str, str]:
     """OpenAlex sub-field display name -> parent field display name (cached)."""
     target = raw_dir / "fields" / "subfields.json"
     if target.exists() and target.stat().st_size > 0:
-        return json.loads(target.read_text(encoding="utf-8"))
+        return json.loads(target.read_text(encoding=_ENC_UTF8))
     mapping: dict[str, str] = {}
     page = 1
     while True:
-        data = _get_json(OPENALEX_SUBFIELDS_URL, params={"per-page": 200, "page": page, "select": "display_name,field"})
+        data = _get_json(OPENALEX_SUBFIELDS_URL, params={_PARAM_PER_PAGE: 200, "page": page, "select": "display_name,field"})
         rows = data.get("results") or []
         for row in rows:
             mapping[row["display_name"]] = (row.get("field") or {}).get("display_name") or ""
@@ -305,7 +310,7 @@ def _fetch_subfield_map(raw_dir: Path) -> dict[str, str]:
             break
         page += 1
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(mapping, ensure_ascii=False), encoding="utf-8")
+    target.write_text(json.dumps(mapping, ensure_ascii=False), encoding=_ENC_UTF8)
     return mapping
 
 
@@ -315,14 +320,14 @@ def fetch_fields(raw_dir: Path, source: Path = DEFAULT_OUT) -> None:
 
     if not source.exists():
         raise SystemExit("run `build` once first: the institution list is taken from its output")
-    with gzip.open(source, "rt", encoding="utf-8") as fh:
+    with gzip.open(source, "rt", encoding=_ENC_UTF8) as fh:
         # Institutions that only exist in ETER have no OpenAlex works to group.
         ids = [r["id"] for r in json.load(fh)["institutions"] if r["id"].startswith("I")]
     subfields = _fetch_subfield_map(raw_dir)
     out_file = raw_dir / "fields" / "groups.jsonl"
     done: set[str] = set()
     if out_file.exists():
-        for line in out_file.read_text(encoding="utf-8").splitlines():
+        for line in out_file.read_text(encoding=_ENC_UTF8).splitlines():
             if line.strip():
                 done.add(json.loads(line)["oa"])
     todo = [i for i in ids if i not in done]
@@ -336,7 +341,7 @@ def fetch_fields(raw_dir: Path, source: Path = DEFAULT_OUT) -> None:
             params={
                 "filter": f"authorships.institutions.lineage:{oa}",
                 "group_by": "primary_topic.subfield.id",
-                "per-page": 200,
+                _PARAM_PER_PAGE: 200,
             },
             tries=4,
         )
@@ -354,7 +359,7 @@ def fetch_fields(raw_dir: Path, source: Path = DEFAULT_OUT) -> None:
         time.sleep(FIELDS_PAUSE_SECONDS)
 
     # A few polite parallel workers: OpenAlex allows ~10 requests/second without a key.
-    with out_file.open("a", encoding="utf-8") as fh, ThreadPoolExecutor(max_workers=FIELDS_WORKERS) as pool:
+    with out_file.open("a", encoding=_ENC_UTF8) as fh, ThreadPoolExecutor(max_workers=FIELDS_WORKERS) as pool:
         list(pool.map(fetch_one, todo))
 
 
@@ -363,7 +368,7 @@ def load_field_groups(raw_dir: Path) -> dict[str, list[list[Any]]]:
     path = raw_dir / "fields" / "groups.jsonl"
     if not path.exists():
         return out
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding=_ENC_UTF8).splitlines():
         if line.strip():
             row = json.loads(line)
             out[row["oa"]] = row["groups"]
@@ -379,7 +384,7 @@ def fetch_eter(raw_dir: Path) -> Path:
     if target.exists() and target.stat().st_size > 0:
         print("[eter] cached", flush=True)
         return target
-    with requests.get(ETER_URL, headers={"User-Agent": USER_AGENT}, timeout=300, stream=True) as resp:
+    with requests.get(ETER_URL, headers={_HDR_USER_AGENT: USER_AGENT}, timeout=300, stream=True) as resp:
         resp.raise_for_status()
         tmp = target.with_suffix(".tmp")
         with tmp.open("wb") as fh:
@@ -394,12 +399,12 @@ def fetch_eter(raw_dir: Path) -> Path:
 
 
 def fetch_places(raw_dir: Path) -> Path:
-    target = raw_dir / "places" / "cities.json"
+    target = raw_dir / "places" / _CITIES_JSON
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists() and target.stat().st_size > 0:
         print("[places] cached", flush=True)
         return target
-    with requests.get(PLACES_URL, headers={"User-Agent": USER_AGENT}, timeout=180, stream=True) as resp:
+    with requests.get(PLACES_URL, headers={_HDR_USER_AGENT: USER_AGENT}, timeout=180, stream=True) as resp:
         resp.raise_for_status()
         tmp = target.with_suffix(".tmp")
         with tmp.open("wb") as fh:
@@ -416,12 +421,12 @@ def build_places(raw_dir: Path, out_path: Path) -> int:
 
     from project.server.countries import DATASET_COUNTRY_CODES
 
-    src = raw_dir / "places" / "cities.json"
+    src = raw_dir / "places" / _CITIES_JSON
     if not src.exists():
         raise SystemExit("no places file - run the fetch-places stage first")
     wanted = set(DATASET_COUNTRY_CODES)
     rows = []
-    for c in json.loads(src.read_text(encoding="utf-8")):
+    for c in json.loads(src.read_text(encoding=_ENC_UTF8)):
         if c.get("country") not in wanted:
             continue
         try:
@@ -437,7 +442,7 @@ def build_places(raw_dir: Path, out_path: Path) -> int:
         "places": rows,
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(out_path, "wt", encoding="utf-8", compresslevel=9) as fh:
+    with gzip.open(out_path, "wt", encoding=_ENC_UTF8, compresslevel=9) as fh:
         json.dump(payload, fh, ensure_ascii=False, separators=(",", ":"))
     print(f"wrote {out_path} ({out_path.stat().st_size / 1024:.0f} KiB, {len(rows)} places)")
     return len(rows)
@@ -469,7 +474,7 @@ def main(argv: list[str] | None = None) -> int:
         from project.tools import eu_dataset_build
 
         eu_dataset_build.build(args.raw_dir, args.out)
-        if (args.raw_dir / "places" / "cities.json").exists():
+        if (args.raw_dir / "places" / _CITIES_JSON).exists():
             build_places(args.raw_dir, DEFAULT_PLACES_OUT if args.out == DEFAULT_OUT else args.out.with_name("eu_places.json.gz"))
     return 0
 
