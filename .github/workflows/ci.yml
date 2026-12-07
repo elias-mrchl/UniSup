@@ -21,7 +21,7 @@ jobs:
         run: pip install -r project/requirements.txt
 
       - name: Run C search engine tests
-        run: make -C project/c_engine test
+        run: make -C project/c_engine all test
 
       - name: Run Python backend tests
         run: python3 -m unittest discover -s project/tests
