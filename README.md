@@ -1,5 +1,8 @@
 # UniSup
 
+[![CI](https://github.com/elias-mrchl/UniSup/actions/workflows/ci.yml/badge.svg)](https://github.com/elias-mrchl/UniSup/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 **Plateforme open-source d’orientation universitaire européenne et de valorisation des données Parcoursup.**
 
 UniSup aide un·e étudiant·e résidant partout dans l’Union européenne (+ CH, NO, IS, LI) à découvrir des formations et des établissements adaptés à ses critères (distance, domaine d’études, budget, statut public/privé, niveau académique), en combinant les données ouvertes de **Parcoursup** et les registres européens (**ETER**, **OpenAlex**, **Wikidata**, **GeoNames**).
@@ -51,8 +54,9 @@ python3 -m unittest discover -s project/tests/security
 
 ---
 
-## Licence & Sécurité
+## Licence, Contribution & Sécurité
 
 - Code source : licence **MIT** ([`LICENSE`](LICENSE)).
 - Données ouvertes : CC0 1.0, CC BY 4.0 et Licence Ouverte 2.0 ([`project/data/NOTICE.md`](project/data/NOTICE.md)).
+- Guide de contribution : [`CONTRIBUTING.md`](CONTRIBUTING.md) et exemple de configuration [`.env.example`](.env.example).
 - Politique de sécurité et protection des données : [`SECURITY.md`](SECURITY.md).

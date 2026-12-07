@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: pip install -r project/requirements.txt
+
+      - name: Run C search engine tests
+        run: make -C project/c_engine test
+
+      - name: Run Python backend tests
+        run: python3 -m unittest discover -s project/tests
+
+      - name: Run security tests
+        run: python3 -m unittest discover -s project/tests/security
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: tests
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t unisup:ci .
