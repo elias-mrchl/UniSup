@@ -1,0 +1,10 @@
+.git
+.env
+*.db
+*.sqlite
+__pycache__
+*.pyc
+.pytest_cache
+node_modules
+project/build/raw
+project/brag-output*
